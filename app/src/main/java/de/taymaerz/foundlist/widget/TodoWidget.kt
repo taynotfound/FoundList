@@ -23,7 +23,6 @@ import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
-import androidx.glance.layout.defaultWeight
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
@@ -170,19 +169,19 @@ class TodoWidget : GlanceAppWidget() {
                                     .clickable(actionRunCallback<ToggleTaskAction>(actionParametersOf(todoIdParam to t.id))),
                             )
                             Spacer(GlanceModifier.width(10.dp))
-                            Text(
-                                t.title,
-                                maxLines = 1,
-                                modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity<MainActivity>()),
-                                style = TextStyle(color = ColorProvider(Color(0xFFE6E9E9)), fontSize = 14.sp),
-                            )
                             val steps = stepsByTodo[t.id]
                             if (steps != null && steps.isNotEmpty()) {
                                 Text(
-                                    " ${steps.count { it.done }}/${steps.size}",
-                                    style = TextStyle(color = ColorProvider(Color(0xFF7A8C8E)), fontSize = 11.sp),
+                                    "${steps.count { it.done }}/${steps.size} ",
+                                    style = TextStyle(color = ColorProvider(Color(0xFF7A8C8E)), fontSize = 12.sp),
                                 )
                             }
+                            Text(
+                                t.title,
+                                maxLines = 1,
+                                modifier = GlanceModifier.clickable(actionStartActivity<MainActivity>()),
+                                style = TextStyle(color = ColorProvider(Color(0xFFE6E9E9)), fontSize = 14.sp),
+                            )
                         }
                     }
                 }
