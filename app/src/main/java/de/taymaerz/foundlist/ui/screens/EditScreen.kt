@@ -8,7 +8,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import de.taymaerz.foundlist.data.Energy
 import de.taymaerz.foundlist.data.Priority
@@ -28,6 +30,9 @@ fun EditScreen(repo: TodoRepository, id: Long, onDone: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var loaded by remember { mutableStateOf(id == 0L) }
     var todo by remember { mutableStateOf(Todo(title = "")) }
+    // a brand-new task has no id yet, so its steps live here until Save writes both
+    val draftSteps = remember { mutableStateListOf<String>() }
+    var newSub by remember { mutableStateOf("") }
 
     LaunchedEffect(id) {
         if (id != 0L) repo.byId(id)?.let { todo = it }
@@ -48,7 +53,15 @@ fun EditScreen(repo: TodoRepository, id: Long, onDone: () -> Unit) {
         },
         bottomBar = {
             Button(
-                onClick = { scope.launch { repo.save(todo); onDone() } },
+                onClick = {
+                    scope.launch {
+                        val savedId = repo.save(todo)
+                        draftSteps.forEachIndexed { i, title ->
+                            repo.upsertSubtask(Subtask(todoId = savedId, title = title, position = i))
+                        }
+                        onDone()
+                    }
+                },
                 enabled = todo.title.isNotBlank(),
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
             ) { Text("Save") }
@@ -148,41 +161,25 @@ fun EditScreen(repo: TodoRepository, id: Long, onDone: () -> Unit) {
                 TextButton(onClick = { todo = todo.copy(dueAt = null, reminderAt = null) }) { Text("Clear date & reminder") }
             }
 
-            // --- subtasks (existing tasks only; new tasks: save first) ---
+            // --- steps: an existing task edits its steps live, a new task keeps a
+            // draft that is written together with the task when Save is pressed ---
+            Text("Steps", style = MaterialTheme.typography.labelLarge)
             if (id != 0L) {
                 val subtasks by repo.subtasks(id).collectAsState(initial = emptyList())
-                var newSub by remember { mutableStateOf("") }
-                Text("Steps", style = MaterialTheme.typography.labelLarge)
                 subtasks.forEach { s ->
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Checkbox(checked = s.done, onCheckedChange = { c ->
-                            scope.launch { repo.upsertSubtask(s.copy(done = c)) }
-                        })
-                        Text(
-                            s.title, Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium,
-                            textDecoration = if (s.done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
-                        )
-                        IconButton(onClick = { scope.launch { repo.deleteSubtask(s) } }) {
-                            Icon(DoodleIcons.Delete, "Remove step", Modifier.size(18.dp))
-                        }
+                    StepRow(
+                        title = s.title,
+                        done = s.done,
+                        onToggle = { c -> scope.launch { repo.upsertSubtask(s.copy(done = c)) } },
+                        onRemove = { scope.launch { repo.deleteSubtask(s) } },
+                    )
+                }
+                StepInput(value = newSub, label = "Add a small step", onValueChange = { newSub = it }) {
+                    scope.launch {
+                        repo.upsertSubtask(Subtask(todoId = id, title = newSub.trim(), position = subtasks.size))
+                        newSub = ""
                     }
                 }
-                OutlinedTextField(
-                    value = newSub,
-                    onValueChange = { newSub = it },
-                    label = { Text("Add a small step") },
-                    singleLine = true,
-                    trailingIcon = {
-                        if (newSub.isNotBlank()) TextButton(onClick = {
-                            scope.launch {
-                                repo.upsertSubtask(Subtask(todoId = id, title = newSub.trim(), position = subtasks.size))
-                                newSub = ""
-                            }
-                        }) { Text("Add") }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
 
                 // --- focus timer ---
                 var focusLeft by remember { mutableStateOf(0) } // seconds
@@ -210,11 +207,18 @@ fun EditScreen(repo: TodoRepository, id: Long, onDone: () -> Unit) {
                     }
                 }
             } else {
-                Text(
-                    "Save the task first to add small steps.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                draftSteps.forEachIndexed { i, title ->
+                    StepRow(
+                        title = title,
+                        done = null,
+                        onToggle = null,
+                        onRemove = { draftSteps.removeAt(i) },
+                    )
+                }
+                StepInput(value = newSub, label = "Add a step (saved with the task)", onValueChange = { newSub = it }) {
+                    draftSteps.add(newSub.trim())
+                    newSub = ""
+                }
             }
 
             // --- templates ---
@@ -278,4 +282,49 @@ fun EditScreen(repo: TodoRepository, id: Long, onDone: () -> Unit) {
             dismissButton = { TextButton(onClick = { showTimePicker = false }) { Text("Cancel") } },
         )
     }
+}
+
+/** One step line: a checkbox for saved steps, a bullet for draft steps of a new task. */
+@Composable
+private fun StepRow(
+    title: String,
+    done: Boolean?,
+    onToggle: ((Boolean) -> Unit)?,
+    onRemove: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (done != null && onToggle != null) {
+            Checkbox(checked = done, onCheckedChange = onToggle)
+        } else {
+            Text("•", Modifier.width(48.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+        Text(
+            title, Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            textDecoration = if (done == true) TextDecoration.LineThrough else null,
+        )
+        IconButton(onClick = onRemove) {
+            Icon(DoodleIcons.Delete, "Remove step", Modifier.size(18.dp))
+        }
+    }
+}
+
+/** Text field with an "Add" action for a new step. */
+@Composable
+private fun StepInput(
+    value: String,
+    label: String,
+    onValueChange: (String) -> Unit,
+    onAdd: () -> Unit,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        singleLine = true,
+        trailingIcon = {
+            if (value.isNotBlank()) TextButton(onClick = onAdd) { Text("Add") }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
