@@ -16,6 +16,11 @@ object Prefs {
     lateinit var handwritingFont: MutableState<Boolean>
     /** minutes the notification "snooze" button adds; user-selectable */
     lateinit var snoozeMinutes: MutableState<Int>
+    /** epoch millis of the last successful export, 0 = never */
+    lateinit var lastBackupAt: MutableState<Long>
+    /** so the notification permission is asked once, not on every launch */
+    lateinit var askedNotifications: MutableState<Boolean>
+    lateinit var onboarded: MutableState<Boolean>
 
     val snoozeLabel: String
         get() = if (snoozeMinutes.value % 60 == 0) "In ${snoozeMinutes.value / 60}h" else "In ${snoozeMinutes.value} min"
@@ -27,6 +32,9 @@ object Prefs {
         gamification = mutableStateOf(Gamification.valueOf(sp.getString("gamification", "GENTLE")!!))
         handwritingFont = mutableStateOf(sp.getBoolean("handwriting", true))
         snoozeMinutes = mutableStateOf(sp.getInt("snoozeMinutes", 60))
+        lastBackupAt = mutableStateOf(sp.getLong("lastBackupAt", 0L))
+        askedNotifications = mutableStateOf(sp.getBoolean("askedNotifications", false))
+        onboarded = mutableStateOf(sp.getBoolean("onboarded", false))
     }
 
     fun save(context: Context) {
@@ -36,6 +44,9 @@ object Prefs {
             .putString("gamification", gamification.value.name)
             .putBoolean("handwriting", handwritingFont.value)
             .putInt("snoozeMinutes", snoozeMinutes.value)
+            .putLong("lastBackupAt", lastBackupAt.value)
+            .putBoolean("askedNotifications", askedNotifications.value)
+            .putBoolean("onboarded", onboarded.value)
             .apply()
     }
 }

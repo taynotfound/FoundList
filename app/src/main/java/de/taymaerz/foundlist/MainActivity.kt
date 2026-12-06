@@ -15,7 +15,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             FoundListTheme {
-                AppRoot(startNewTask = intent?.action == "de.taymaerz.foundlist.NEW_TASK")
+                AppRoot(
+                    startNewTask = intent?.action == "de.taymaerz.foundlist.NEW_TASK",
+                    startTodoId = intent?.getLongExtra("todoId", 0L)?.takeIf { it > 0L },
+                )
             }
         }
     }

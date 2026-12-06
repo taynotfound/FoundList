@@ -18,6 +18,7 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getLongExtra("id", 0)
         val title = intent.getStringExtra("title") ?: "Task reminder"
+        if (!Reminders.canNotify(context)) return
         Reminders.ensureChannel(context)
         val tap = PendingIntent.getActivity(
             context, 0, Intent(context, MainActivity::class.java),
