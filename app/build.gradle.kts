@@ -17,12 +17,31 @@ android {
         versionName = "3.1.${System.getenv("BUILD_NUMBER") ?: "0"}"
     }
 
+    signingConfigs {
+        // Real release signing whenever the keystore is supplied through the environment
+        // (CI secrets or a local shell). Without it the build falls back to the debug key,
+        // so contributors and PR builds still produce an installable APK.
+        create("release") {
+            val storePath = System.getenv("SIGNING_KEYSTORE_PATH")
+            if (!storePath.isNullOrBlank()) {
+                storeFile = file(storePath)
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS") ?: "foundlist"
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug") // ponytail: debug signing; add a real keystore for Play Store
+            signingConfig = if (!System.getenv("SIGNING_KEYSTORE_PATH").isNullOrBlank()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
     compileOptions {
@@ -31,6 +50,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    testOptions { unitTests.isIncludeAndroidResources = true }
 }
 
 dependencies {
@@ -53,4 +73,6 @@ dependencies {
     implementation("androidx.glance:glance-appwidget:1.1.0")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("androidx.test:core:1.6.1")
+    testImplementation("org.robolectric:robolectric:4.13")
 }

@@ -11,9 +11,10 @@ FoundList is a native Android app (Kotlin + Jetpack Compose) built for ADHD and 
 ## <img src="assets/icons/checkbox.svg" width="22"> Tasks
 
 - **Today** - open tasks, soonest due first. Search, energy filters, and a "Just one thing" mode when everything is too much.
-- **Subtasks** - break big scary tasks into small steps with a progress bar.
+- **Subtasks** - break big scary tasks into small steps with a progress bar. Add steps while creating a task, tick them off, reorder them with the arrows.
 - **Priorities, categories & energy tags** - organize when it helps, skip it when it doesn't.
-- **Templates** - one tap to re-add common chores.
+- **Templates** - one tap to re-add common chores, steps included.
+- Nothing is lost on the way out: leaving the editor saves, deleting offers an undo, and recurring tasks carry their steps into the next round.
 
 ## <img src="assets/icons/calendar.svg" width="22"> Dates that understand you
 
@@ -23,7 +24,7 @@ Type it like you'd say it: `next christmas`, `in 3 days`, `freitag abend`, `tomo
 
 - System alarms, survive reboots.
 - Varied, kind notification texts - never the same nag twice.
-- **Done / In 1h / Tomorrow** buttons right on the notification.
+- **Done / Snooze / Tomorrow** buttons right on the notification - the snooze length is yours to pick (15 min to 2 h).
 - Recurring tasks (daily, weekly, monthly) quietly schedule the next round.
 
 ## <img src="assets/icons/gamepad.svg" width="22"> Choose your own gamification
@@ -40,7 +41,7 @@ All modes are opt-in and none of them can punish you:
 
 ## <img src="assets/icons/widget.svg" width="22"> Everywhere you are
 
-- **Home-screen widget** with your open tasks.
+- **Home-screen widget** with your open tasks, their step progress, and a checkbox you can tap right there.
 - **Share text** from any app straight into a task.
 - **Quick-settings tile** and long-press app shortcut for instant capture.
 
@@ -63,7 +64,7 @@ Everything stays on your device. No accounts, no network, no tracking. JSON expo
 ## Building
 
 ```
-gradle assembleRelease
+./gradlew test assembleRelease
 ```
 
 APK lands in `app/build/outputs/apk/release/`. CI builds and attaches an APK to every release.
