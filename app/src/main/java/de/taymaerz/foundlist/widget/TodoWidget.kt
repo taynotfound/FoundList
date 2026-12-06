@@ -1,10 +1,13 @@
 package de.taymaerz.foundlist.widget
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
@@ -36,10 +39,10 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.taymaerz.foundlist.MainActivity
+import de.taymaerz.foundlist.R
 import de.taymaerz.foundlist.data.TodoDatabase
 import de.taymaerz.foundlist.data.TodoRepository
 
@@ -65,12 +68,6 @@ class ToggleTaskAction : ActionCallback {
         TodoWidget().updateAll(context)
     }
 }
-
-/** Doodle accent colors - one per task row, cycled. */
-private val inks = listOf(
-    Color(0xFF4DD9E0), Color(0xFFF9A03F), Color(0xFFB39DDB),
-    Color(0xFF81C784), Color(0xFFF48FB1),
-)
 
 /**
  * Glance can't draw vectors, so the doodles are rendered to bitmaps:
@@ -123,13 +120,22 @@ class TodoWidget : GlanceAppWidget() {
         val tasks = dao.topOpen()
         // step counts for the visible rows, so the widget can show "2/4"
         val stepsByTodo = runCatching { dao.allSubtasks() }.getOrDefault(emptyList()).groupBy { it.todoId }
-        val squiggle = doodleSquiggle(inks[0].copy(alpha = 0.6f).toArgb())
-        val boxes = tasks.mapIndexed { i, _ -> doodleBox(inks[i % inks.size].toArgb()) }
+
+        // colours follow the system theme instead of a hardcoded dark card
+        val inkIds = listOf(R.color.widget_ink_1, R.color.widget_ink_2, R.color.widget_ink_3)
+        val inks = inkIds.map { ContextCompat.getColor(context, it) }
+        val accent = ContextCompat.getColor(context, R.color.widget_accent)
+        val squiggle = doodleSquiggle(ColorUtils.setAlphaComponent(accent, 0.6f))
+        val boxes = tasks.mapIndexed { i, _ -> doodleBox(inks[i % inks.size]) }
+        val bg = ColorProvider(R.color.widget_bg)
+        val titleColor = ColorProvider(R.color.widget_text)
+        val muted = ColorProvider(R.color.widget_muted)
+        val accentColor = ColorProvider(R.color.widget_accent)
 
         provideContent {
             Column(
                 modifier = GlanceModifier.fillMaxSize()
-                    .background(Color(0xFF15181A))
+                    .background(bg)
                     .cornerRadius(24.dp)
                     .padding(14.dp),
             ) {
@@ -139,15 +145,12 @@ class TodoWidget : GlanceAppWidget() {
                 ) {
                     Text(
                         "today~",
-                        style = TextStyle(
-                            color = ColorProvider(Color(0xFF4DD9E0)),
-                            fontWeight = FontWeight.Bold, fontSize = 16.sp,
-                        ),
+                        style = TextStyle(color = accentColor, fontWeight = FontWeight.Bold, fontSize = 16.sp),
                     )
                     Spacer(GlanceModifier.width(8.dp))
                     Text(
                         if (tasks.isEmpty()) "✧" else "${tasks.size} things",
-                        style = TextStyle(color = ColorProvider(Color(0xFF7A8C8E)), fontSize = 12.sp),
+                        style = TextStyle(color = muted, fontSize = 12.sp),
                     )
                 }
                 Image(ImageProvider(squiggle), null, GlanceModifier.fillMaxWidth().height(8.dp).padding(vertical = 0.dp))
@@ -155,7 +158,7 @@ class TodoWidget : GlanceAppWidget() {
                 if (tasks.isEmpty()) {
                     Text(
                         "nothing to do.\nenjoy the quiet ✨",
-                        style = TextStyle(color = ColorProvider(Color(0xFFB1CBCD)), fontSize = 14.sp),
+                        style = TextStyle(color = titleColor, fontSize = 14.sp),
                     )
                 } else {
                     tasks.forEachIndexed { i, t ->
@@ -173,14 +176,19 @@ class TodoWidget : GlanceAppWidget() {
                             if (steps != null && steps.isNotEmpty()) {
                                 Text(
                                     "${steps.count { it.done }}/${steps.size} ",
-                                    style = TextStyle(color = ColorProvider(Color(0xFF7A8C8E)), fontSize = 12.sp),
+                                    style = TextStyle(color = muted, fontSize = 12.sp),
                                 )
                             }
                             Text(
                                 t.title,
                                 maxLines = 1,
-                                modifier = GlanceModifier.clickable(actionStartActivity<MainActivity>()),
-                                style = TextStyle(color = ColorProvider(Color(0xFFE6E9E9)), fontSize = 14.sp),
+                                // tapping the task opens that task, not just the app
+                                modifier = GlanceModifier.clickable(
+                                    actionStartActivity(
+                                        Intent(context, MainActivity::class.java).putExtra("todoId", t.id)
+                                    )
+                                ),
+                                style = TextStyle(color = titleColor, fontSize = 14.sp),
                             )
                         }
                     }

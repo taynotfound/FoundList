@@ -1,6 +1,8 @@
 package de.taymaerz.foundlist.ui.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,11 +23,17 @@ fun TodoCard(
     onClick: () -> Unit,
     onDelete: () -> Unit,
     subtaskProgress: Pair<Int, Int>? = null,
+    onNotToday: (() -> Unit)? = null,
+    onMoveToLater: (() -> Unit)? = null,
+    onMoveToToday: (() -> Unit)? = null,
+    onSkipRound: (() -> Unit)? = null,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
     val overdue = !todo.done && todo.dueAt != null && todo.dueAt < System.currentTimeMillis()
     // gentle overdue: tertiary tint, never alarm-red
     val hintColor = if (overdue) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+    val hasMenu = onNotToday != null || onMoveToLater != null || onMoveToToday != null || onSkipRound != null
 
     Card(onClick = onClick) {
         Column {
@@ -43,6 +51,7 @@ fun TodoCard(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (todo.priority == Priority.HIGH) Text("High", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
                         if (todo.category.isNotBlank()) Text(todo.category, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (todo.someday) Text("Later", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         todo.dueAt?.let {
                             Icon(DoodleIcons.Calendar, null, Modifier.size(14.dp), tint = hintColor)
                             Text(
@@ -54,6 +63,27 @@ fun TodoCard(
                         if (todo.recurrence != Recurrence.NONE) Icon(DoodleIcons.Repeat, "recurring", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         subtaskProgress?.let { (done, total) ->
                             Text("$done/$total", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                if (hasMenu) {
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Filled.MoreVert, "More options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            onNotToday?.let { action ->
+                                DropdownMenuItem(text = { Text("Not today") }, onClick = { menuOpen = false; action() })
+                            }
+                            onMoveToLater?.let { action ->
+                                DropdownMenuItem(text = { Text("Move to Later") }, onClick = { menuOpen = false; action() })
+                            }
+                            onMoveToToday?.let { action ->
+                                DropdownMenuItem(text = { Text("Move to Today") }, onClick = { menuOpen = false; action() })
+                            }
+                            onSkipRound?.let { action ->
+                                DropdownMenuItem(text = { Text("Skip this round") }, onClick = { menuOpen = false; action() })
+                            }
                         }
                     }
                 }
@@ -74,7 +104,7 @@ fun TodoCard(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete task?") },
-            text = { Text("\u201C${todo.title}\u201D will be removed permanently.") },
+            text = { Text("\u201C${todo.title}\u201D will be removed. You can still undo it for a moment.") },
             confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )

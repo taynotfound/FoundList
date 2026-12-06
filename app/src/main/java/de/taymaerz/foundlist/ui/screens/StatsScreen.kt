@@ -7,16 +7,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.taymaerz.foundlist.data.TodoRepository
 import de.taymaerz.foundlist.ui.theme.DoodleIcons
 import java.util.Calendar
 
-/** Streak-free stats: totals and a weekday bar chart. Numbers, no guilt. */
+/** Streak-free stats: totals, a weekday chart and a calm 8-week trend. No guilt. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatsScreen(repo: TodoRepository, onBack: () -> Unit) {
-    val completed by repo.completed.collectAsState(initial = emptyList())
-    val open by repo.open.collectAsState(initial = emptyList())
+    val completed by repo.completed.collectAsStateWithLifecycle(initialValue = emptyList())
+    val open by repo.open.collectAsStateWithLifecycle(initialValue = emptyList())
 
     val byWeekday = IntArray(7)
     completed.forEach { t ->
@@ -30,6 +31,19 @@ fun StatsScreen(repo: TodoRepository, onBack: () -> Unit) {
 
     val byCategory = completed.groupingBy { it.category.ifBlank { "(none)" } }.eachCount()
         .entries.sortedByDescending { it.value }.take(6)
+
+    // last 8 weeks, oldest first - a trend, not a streak
+    val weeks = 8
+    val weekMillis = 7L * 24 * 60 * 60 * 1000
+    val now = System.currentTimeMillis()
+    val weekly = IntArray(weeks)
+    completed.forEach { t ->
+        t.doneAt?.let { at ->
+            val ago = ((now - at) / weekMillis).toInt()
+            if (ago in 0 until weeks) weekly[weeks - 1 - ago]++
+        }
+    }
+    val weekMax = weekly.max().coerceAtLeast(1)
 
     Scaffold(
         topBar = {
@@ -46,6 +60,39 @@ fun StatsScreen(repo: TodoRepository, onBack: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatCard("Done", completed.size.toString(), Modifier.weight(1f))
                 StatCard("Open", open.size.toString(), Modifier.weight(1f))
+            }
+
+            Text("Last 8 weeks", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            Row(
+                Modifier.fillMaxWidth().height(96.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.Bottom,
+            ) {
+                weekly.forEachIndexed { i, n ->
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            n.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height((8 + (n.toFloat() / weekMax) * 56).dp),
+                        ) {}
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            if (i == weeks - 1) "now" else "${weeks - 1 - i}w",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
 
             Text("By weekday", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)

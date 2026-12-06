@@ -14,7 +14,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.taymaerz.foundlist.data.Energy
+import de.taymaerz.foundlist.data.Recurrence
 import de.taymaerz.foundlist.data.Todo
 import de.taymaerz.foundlist.data.TodoRepository
 import de.taymaerz.foundlist.ui.components.TodoCard
@@ -32,32 +34,38 @@ private fun startOfToday(): Long = Calendar.getInstance().apply {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayScreen(repo: TodoRepository, outerPadding: PaddingValues, onEdit: (Long) -> Unit) {
-    val todos by repo.open.collectAsState(initial = emptyList())
+    val todos by repo.open.collectAsStateWithLifecycle(initialValue = emptyList())
     // steps are searchable too, so "milk" finds the shopping task
-    val allSteps by repo.allSubtasks.collectAsState(initial = emptyList())
+    val allSteps by repo.allSubtasks.collectAsStateWithLifecycle(initialValue = emptyList())
     val stepsByTodo = remember(allSteps) { allSteps.groupBy { it.todoId } }
-    val doneToday by repo.completedSince(startOfToday()).collectAsState(initial = 0)
-    val overdueCount by repo.overdueCount().collectAsState(initial = 0)
-    val totalDone by repo.completedCountFlow().collectAsState(initial = 0)
+    val doneToday by repo.completedSince(startOfToday()).collectAsStateWithLifecycle(initialValue = 0)
+    val overdueCount by repo.overdueCount().collectAsStateWithLifecycle(initialValue = 0)
+    val totalDone by repo.completedCountFlow().collectAsStateWithLifecycle(initialValue = 0)
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var query by remember { mutableStateOf("") }
     var energyFilter by remember { mutableStateOf(Energy.ANY) }
     var justOne by remember { mutableStateOf(false) }
+    var showLater by remember { mutableStateOf(false) }
 
     val now = System.currentTimeMillis()
-    val filtered = todos.filter { t ->
+    val matches: (Todo) -> Boolean = { t ->
         (query.isBlank() || t.title.contains(query, true) || t.notes.contains(query, true) ||
             t.category.contains(query, true) ||
             stepsByTodo[t.id]?.any { it.title.contains(query, true) } == true) &&
             (energyFilter == Energy.ANY || t.energy == energyFilter || t.energy == Energy.ANY)
     }
+    val filtered = todos.filter(matches)
+    // Today = not parked in Later, not deferred to tomorrow
+    val onToday = filtered.filter { !it.someday && (it.deferredUntil ?: 0L) <= now }
+    val later = filtered.filter { it.someday || (it.deferredUntil ?: 0L) > now }
+
     // "Just one thing" picks the least-effort task first, then the soonest one
     val shown = if (justOne) {
-        filtered.sortedWith(
+        onToday.sortedWith(
             compareBy({ if (it.energy == Energy.LOW) 0 else 1 }, { it.dueAt ?: Long.MAX_VALUE })
         ).take(1)
-    } else filtered
+    } else onToday
     val (overdue, current) = shown.partition { it.dueAt != null && it.dueAt < now }
 
     Scaffold(
@@ -78,7 +86,7 @@ fun TodayScreen(repo: TodoRepository, outerPadding: PaddingValues, onEdit: (Long
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search tasks") },
+                placeholder = { Text("Search tasks and steps") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
@@ -114,7 +122,7 @@ fun TodayScreen(repo: TodoRepository, outerPadding: PaddingValues, onEdit: (Long
                 )
             }
 
-            if (shown.isEmpty()) {
+            if (shown.isEmpty() && later.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         if (query.isBlank()) "Nothing to do right now.\nEnjoy the quiet, or add a task."
@@ -138,7 +146,7 @@ fun TodayScreen(repo: TodoRepository, outerPadding: PaddingValues, onEdit: (Long
                             )
                         }
                         items(overdue, key = { "o${it.id}" }) { todo ->
-                            TaskRow(todo, repo, snackbar, onEdit, scope)
+                            TaskRow(todo, repo, snackbar, onEdit, scope, later = false)
                         }
                         if (current.isNotEmpty()) {
                             item {
@@ -152,7 +160,27 @@ fun TodayScreen(repo: TodoRepository, outerPadding: PaddingValues, onEdit: (Long
                         }
                     }
                     items(current, key = { it.id }) { todo ->
-                        TaskRow(todo, repo, snackbar, onEdit, scope)
+                        TaskRow(todo, repo, snackbar, onEdit, scope, later = false)
+                    }
+
+                    // --- Later: the calm end of the list, out of the way ---
+                    if (later.isNotEmpty()) {
+                        item {
+                            TextButton(
+                                onClick = { showLater = !showLater },
+                                modifier = Modifier.padding(top = 8.dp),
+                            ) {
+                                Text(
+                                    (if (showLater) "Hide Later (" else "Later (") + later.size + ")",
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                            }
+                        }
+                        if (showLater) {
+                            items(later, key = { "l${it.id}" }) { todo ->
+                                TaskRow(todo, repo, snackbar, onEdit, scope, later = true)
+                            }
+                        }
                     }
                     item { Spacer(Modifier.height(80.dp)) } // FAB clearance
                 }
@@ -169,8 +197,25 @@ private fun TaskRow(
     snackbar: SnackbarHostState,
     onEdit: (Long) -> Unit,
     scope: kotlinx.coroutines.CoroutineScope,
+    later: Boolean,
 ) {
-    val subtasks by repo.subtasks(todo.id).collectAsState(initial = emptyList())
+    val subtasks by repo.subtasks(todo.id).collectAsStateWithLifecycle(initialValue = emptyList())
+
+    // delete always keeps an undo, steps included - the trash button used to be final
+    val deleteWithUndo: () -> Unit = {
+        scope.launch {
+            val steps = repo.stepsOnce(todo.id)
+            repo.delete(todo)
+            val res = snackbar.showSnackbar("Deleted \u201C${todo.title}\u201D", actionLabel = "Undo")
+            if (res == SnackbarResult.ActionPerformed) {
+                val newId = repo.save(todo.copy(id = 0))
+                steps.forEachIndexed { i, s ->
+                    repo.upsertSubtask(s.copy(id = 0, todoId = newId, position = i))
+                }
+            }
+        }
+    }
+
     // gestures: swipe right = done, swipe left = delete (with undo)
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
@@ -183,18 +228,7 @@ private fun TaskRow(
                     false // list update removes the row; don't dismiss visually
                 }
                 SwipeToDismissBoxValue.EndToStart -> {
-                    scope.launch {
-                        // steps go with the row, so undo has to put them back too
-                        val steps = repo.stepsOnce(todo.id)
-                        repo.delete(todo)
-                        val res = snackbar.showSnackbar("Deleted \u201C${todo.title}\u201D", actionLabel = "Undo")
-                        if (res == SnackbarResult.ActionPerformed) {
-                            val newId = repo.save(todo.copy(id = 0))
-                            steps.forEachIndexed { i, s ->
-                                repo.upsertSubtask(s.copy(id = 0, todoId = newId, position = i))
-                            }
-                        }
-                    }
+                    deleteWithUndo()
                     false
                 }
                 else -> false
@@ -261,7 +295,27 @@ private fun TaskRow(
                 if (wasOpen) snackbar.showSnackbar(repo.completionMessage())
             } },
             onClick = { onEdit(todo.id) },
-            onDelete = { scope.launch { repo.delete(todo) } },
+            onDelete = deleteWithUndo,
+            onNotToday = {
+                scope.launch {
+                    repo.notToday(todo)
+                    val res = snackbar.showSnackbar("Hidden until tomorrow", actionLabel = "Undo")
+                    if (res == SnackbarResult.ActionPerformed) repo.save(todo)
+                }
+            },
+            onMoveToLater = if (later) null else ({ scope.launch {
+                repo.moveToLater(todo, true)
+                val res = snackbar.showSnackbar("Moved to Later", actionLabel = "Undo")
+                if (res == SnackbarResult.ActionPerformed) repo.save(todo)
+            } }),
+            onMoveToToday = if (later) ({ scope.launch {
+                repo.moveToLater(todo, false)
+                snackbar.showSnackbar("Back on Today")
+            } }) else null,
+            onSkipRound = if (todo.recurrence != Recurrence.NONE) ({ scope.launch {
+                repo.skipRound(todo)
+                snackbar.showSnackbar("Skipped this round, next one is already scheduled")
+            } }) else null,
         )
     }
 }

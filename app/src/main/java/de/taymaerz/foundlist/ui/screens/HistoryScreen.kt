@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.taymaerz.foundlist.data.TodoRepository
 import de.taymaerz.foundlist.ui.components.TodoCard
 import kotlinx.coroutines.launch
@@ -15,12 +16,14 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(repo: TodoRepository, outerPadding: PaddingValues, onEdit: (Long) -> Unit) {
-    val todos by repo.completed.collectAsState(initial = emptyList())
+    val todos by repo.completed.collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
 
     Scaffold(
         modifier = Modifier.padding(bottom = outerPadding.calculateBottomPadding()),
         topBar = { TopAppBar(title = { Text("History") }) },
+        snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         if (todos.isEmpty()) {
             Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -37,7 +40,19 @@ fun HistoryScreen(repo: TodoRepository, outerPadding: PaddingValues, onEdit: (Lo
                         todo = todo,
                         onToggle = { scope.launch { repo.setDone(todo, false) } },
                         onClick = { onEdit(todo.id) },
-                        onDelete = { scope.launch { repo.delete(todo) } },
+                        onDelete = {
+                            scope.launch {
+                                val steps = repo.stepsOnce(todo.id)
+                                repo.delete(todo)
+                                val res = snackbar.showSnackbar("Deleted \u201C${todo.title}\u201D", actionLabel = "Undo")
+                                if (res == SnackbarResult.ActionPerformed) {
+                                    val newId = repo.save(todo.copy(id = 0))
+                                    steps.forEachIndexed { i, s ->
+                                        repo.upsertSubtask(s.copy(id = 0, todoId = newId, position = i))
+                                    }
+                                }
+                            }
+                        },
                     )
                 }
             }

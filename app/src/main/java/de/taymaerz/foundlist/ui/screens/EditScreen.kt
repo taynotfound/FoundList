@@ -22,6 +22,7 @@ import de.taymaerz.foundlist.data.Template
 import de.taymaerz.foundlist.data.Todo
 import de.taymaerz.foundlist.data.TodoRepository
 import de.taymaerz.foundlist.ui.theme.DoodleIcons
+import de.taymaerz.foundlist.util.Focus
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
@@ -128,6 +129,17 @@ fun EditScreen(repo: TodoRepository, id: Long, onDone: () -> Unit) {
                 }
             }
 
+            Text("List", style = MaterialTheme.typography.labelLarge)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf(false to "Today", true to "Later").forEachIndexed { i, (later, label) ->
+                    SegmentedButton(
+                        selected = todo.someday == later,
+                        onClick = { todo = todo.copy(someday = later, deferredUntil = null) },
+                        shape = SegmentedButtonDefaults.itemShape(i, 2),
+                    ) { Text(label) }
+                }
+            }
+
             Text("Repeats", style = MaterialTheme.typography.labelLarge)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 Recurrence.entries.forEachIndexed { i, r ->
@@ -194,15 +206,13 @@ fun EditScreen(repo: TodoRepository, id: Long, onDone: () -> Unit) {
                     }
                 }
 
-                // --- focus timer ---
-                var focusLeft by remember { mutableStateOf(0) } // seconds
-                LaunchedEffect(focusLeft > 0) {
-                    while (focusLeft > 0) {
+                // --- focus timer: kept as a deadline, so rotation and leaving survive,
+                // and an alarm still tells you when it's over ---
+                var focusLeft by remember { mutableStateOf(Focus.remainingSeconds(context)) }
+                LaunchedEffect(Unit) {
+                    while (true) {
                         kotlinx.coroutines.delay(1000)
-                        focusLeft--
-                        if (focusLeft == 0) android.widget.Toast.makeText(
-                            context, "Focus time done. Nice work ✨", android.widget.Toast.LENGTH_LONG
-                        ).show()
+                        focusLeft = Focus.remainingSeconds(context)
                     }
                 }
                 Text("Focus on this", style = MaterialTheme.typography.labelLarge)
@@ -210,12 +220,15 @@ fun EditScreen(repo: TodoRepository, id: Long, onDone: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(DoodleIcons.Timer, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                         Text("%d:%02d left".format(focusLeft / 60, focusLeft % 60), style = MaterialTheme.typography.titleMedium)
-                        TextButton(onClick = { focusLeft = 0 }) { Text("Stop") }
+                        TextButton(onClick = { Focus.stop(context); focusLeft = 0 }) { Text("Stop") }
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(5, 10, 25).forEach { m ->
-                            OutlinedButton(onClick = { focusLeft = m * 60 }) { Text("$m min") }
+                            OutlinedButton(onClick = {
+                                Focus.start(context, m)
+                                focusLeft = m * 60
+                            }) { Text("$m min") }
                         }
                     }
                 }
