@@ -38,7 +38,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.taymaerz.foundlist.MainActivity
@@ -139,10 +139,10 @@ class TodoWidget : GlanceAppWidget() {
         val accent = ContextCompat.getColor(context, R.color.widget_accent)
         val squiggle = doodleSquiggle(ColorUtils.setAlphaComponent(accent, 153)) // 60% alpha
         val boxes = tasks.mapIndexed { i, _ -> doodleBox(inks[i % inks.size]) }
-        val bg = ColorProvider(R.color.widget_bg)
-        val titleColor = ColorProvider(R.color.widget_text)
-        val muted = ColorProvider(R.color.widget_muted)
-        val accentColor = ColorProvider(R.color.widget_accent)
+        val bg = ColorProvider(Color(ContextCompat.getColor(context, R.color.widget_bg)))
+        val titleColor = ColorProvider(Color(ContextCompat.getColor(context, R.color.widget_text)))
+        val muted = ColorProvider(Color(ContextCompat.getColor(context, R.color.widget_muted)))
+        val accentColor = ColorProvider(Color(accent))
 
         provideContent {
             Column(
