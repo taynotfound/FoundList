@@ -5,6 +5,8 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import de.taymaerz.foundlist.MainActivity
 import de.taymaerz.foundlist.R
@@ -18,7 +20,11 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getLongExtra("id", 0)
         val title = intent.getStringExtra("title") ?: "Task reminder"
-        if (!Reminders.canNotify(context)) return
+        // Android 13+ silently drops notify() without this grant
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission("android.permission.POST_NOTIFICATIONS") !=
+            PackageManager.PERMISSION_GRANTED
+        ) return
         Reminders.ensureChannel(context)
         val tap = PendingIntent.getActivity(
             context, 0, Intent(context, MainActivity::class.java),

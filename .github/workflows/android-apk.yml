@@ -47,7 +47,11 @@ jobs:
           fi
 
       - name: Lint
-        run: ./gradlew lintDebug
+        run: |
+          ./gradlew lintDebug || {
+            cat app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt || true
+            exit 1
+          }
 
       - name: Build release APK and AAB
         env:

@@ -26,12 +26,6 @@ object Reminders {
     fun notificationsAllowed(context: Context): Boolean =
         NotificationManagerCompat.from(context).areNotificationsEnabled()
 
-    /** Permission check in the form lint (and the platform) wants before notify(). */
-    fun canNotify(context: Context): Boolean =
-        Build.VERSION.SDK_INT < 33 || androidx.core.content.ContextCompat.checkSelfPermission(
-            context, android.Manifest.permission.POST_NOTIFICATIONS
-        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-
     /** Android 12+: without the grant, alarms fall back to inexact timing. */
     fun exactAlarmsAllowed(context: Context): Boolean =
         Build.VERSION.SDK_INT < 31 ||
