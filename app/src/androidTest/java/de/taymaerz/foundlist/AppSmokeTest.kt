@@ -3,15 +3,18 @@ package de.taymaerz.foundlist
 import android.Manifest
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
+import de.taymaerz.foundlist.util.Prefs
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
+import org.junit.rules.TestRule
+import org.junit.runner.Description
 import org.junit.runner.RunWith
+import org.junit.runners.model.Statement
 
 /**
  * The one test that runs on a real Android runtime rather than Robolectric: it proves
@@ -25,16 +28,28 @@ class AppSmokeTest {
     private val notifications: GrantPermissionRule =
         GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
 
+    /**
+     * The welcome and permission dialogs are modal, so the test would be tapping at a
+     * covered screen. Mark both as already handled before the activity is created.
+     */
+    private val skipIntro = TestRule { base, _ ->
+        object : Statement() {
+            override fun evaluate() {
+                Prefs.onboarded.value = true
+                Prefs.askedNotifications.value = true
+                base.evaluate()
+            }
+        }
+    }
+
     @get:Rule
-    val chain: RuleChain = RuleChain.outerRule(notifications).around(compose)
+    val chain: RuleChain = RuleChain
+        .outerRule(skipIntro)
+        .around(notifications)
+        .around(compose)
 
     @Test
     fun launchesAndSurvivesRecreation() {
-        // a first install shows the one-time welcome card
-        if (compose.onAllNodesWithText("Got it").fetchSemanticsNodes().isNotEmpty()) {
-            compose.onNodeWithText("Got it").performClick()
-        }
-
         // "Today" is both the screen title and a bottom tab, so it is not a unique
         // anchor; the floating button is.
         compose.onNodeWithText("New task").assertIsDisplayed()
