@@ -75,6 +75,9 @@ interface TodoDao {
     @Query("SELECT * FROM templates ORDER BY title")
     fun templates(): Flow<List<Template>>
 
+    @Query("SELECT * FROM templates ORDER BY title")
+    suspend fun templatesOnce(): List<Template>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertTemplate(t: Template): Long
 

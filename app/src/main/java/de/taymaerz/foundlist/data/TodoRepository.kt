@@ -28,14 +28,44 @@ class TodoRepository(private val context: Context) {
         val reordered = steps.toMutableList().apply { add(to, removeAt(from)) }
         reordered.forEachIndexed { i, s -> if (s.position != i) dao.upsertSubtask(s.copy(position = i)) }
     }
+
     suspend fun upsertTemplate(t: Template) = dao.upsertTemplate(t)
     suspend fun deleteTemplate(t: Template) = dao.deleteTemplate(t)
     suspend fun completedAll() = dao.completedAll()
 
+    // --- Today / Later -----------------------------------------------------
+
+    /** Move a task between the Today list and the calm Later list. */
+    suspend fun moveToLater(todo: Todo, later: Boolean): Long =
+        save(todo.copy(someday = later, deferredUntil = null))
+
+    /** "Not today": hide it until tomorrow morning without touching the due date. */
+    suspend fun notToday(todo: Todo): Long =
+        save(todo.copy(deferredUntil = startOfTomorrow()))
+
+    /** Skip one round of a recurring task: due and reminder move on, nothing is logged. */
+    suspend fun skipRound(todo: Todo) {
+        if (todo.recurrence == Recurrence.NONE) return
+        val next = todo.copy(
+            dueAt = todo.dueAt?.let { roll(it, todo.recurrence) },
+            reminderAt = todo.reminderAt?.let { roll(it, todo.recurrence) },
+            deferredUntil = null,
+        )
+        dao.update(next)
+        Reminders.cancel(context, todo.id)
+        if (next.reminderAt != null) Reminders.schedule(context, next)
+        refreshWidget()
+    }
+
+    // --- backup ------------------------------------------------------------
+
+    /** Import outcome, so the UI can be honest about what a backup did. */
+    data class ImportReport(val imported: Int, val skipped: Int, val templates: Int)
+
     /** Export everything as JSON (via org.json - in the Android SDK). */
     suspend fun exportJson(): String {
         val root = org.json.JSONObject()
-        root.put("version", 2)
+        root.put("version", 3)
         root.put("todos", org.json.JSONArray(dao.all().map { t ->
             org.json.JSONObject()
                 .put("title", t.title).put("notes", t.notes).put("category", t.category)
@@ -45,21 +75,42 @@ class TodoRepository(private val context: Context) {
                 .put("recurrence", t.recurrence.name).put("done", t.done)
                 .put("doneAt", t.doneAt ?: org.json.JSONObject.NULL)
                 .put("createdAt", t.createdAt).put("id", t.id)
+                .put("someday", t.someday)
+                .put("deferredUntil", t.deferredUntil ?: org.json.JSONObject.NULL)
         }))
         root.put("subtasks", org.json.JSONArray(dao.allSubtasks().map { s ->
             org.json.JSONObject().put("todoId", s.todoId).put("title", s.title)
                 .put("done", s.done).put("position", s.position)
         }))
+        // templates are part of the backup now: routines are half the app
+        root.put("templates", org.json.JSONArray(dao.templatesOnce().map { t ->
+            org.json.JSONObject().put("title", t.title).put("category", t.category)
+                .put("priority", t.priority.name).put("energy", t.energy.name)
+                .put("recurrence", t.recurrence.name).put("steps", t.steps)
+        }))
         return root.toString(2)
     }
 
-    /** Import from exportJson() output. Appends; old ids are remapped. */
-    suspend fun importJson(json: String): Int {
+    /**
+     * Import from exportJson() output. Appends what's new and skips what's already
+     * here (same title + createdAt), so restoring the same backup twice is harmless.
+     */
+    suspend fun importJson(json: String): ImportReport {
         val root = org.json.JSONObject(json)
         val todos = root.getJSONArray("todos")
+        val seen = dao.all().map { it.title to it.createdAt }.toHashSet()
         val idMap = mutableMapOf<Long, Long>()
+        var imported = 0
+        var skipped = 0
+
         for (i in 0 until todos.length()) {
             val o = todos.getJSONObject(i)
+            val createdAt = o.optLong("createdAt", System.currentTimeMillis())
+            val key = o.getString("title") to createdAt
+            if (!seen.add(key)) {
+                skipped++
+                continue
+            }
             val newId = dao.insert(Todo(
                 title = o.getString("title"), notes = o.optString("notes"),
                 category = o.optString("category"),
@@ -70,10 +121,14 @@ class TodoRepository(private val context: Context) {
                 recurrence = Recurrence.valueOf(o.optString("recurrence", "NONE")),
                 done = o.optBoolean("done"),
                 doneAt = if (o.isNull("doneAt")) null else o.getLong("doneAt"),
-                createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                createdAt = createdAt,
+                someday = o.optBoolean("someday", false),
+                deferredUntil = if (o.isNull("deferredUntil")) null else o.getLong("deferredUntil"),
             ))
             idMap[o.optLong("id")] = newId
+            imported++
         }
+
         val subs = root.optJSONArray("subtasks") ?: org.json.JSONArray()
         for (i in 0 until subs.length()) {
             val o = subs.getJSONObject(i)
@@ -84,8 +139,31 @@ class TodoRepository(private val context: Context) {
                 ))
             }
         }
-        return todos.length()
+
+        var templateCount = 0
+        val knownTemplates = dao.templatesOnce().map { it.title to it.steps }.toHashSet()
+        root.optJSONArray("templates")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val steps = o.optString("steps", "")
+                if (!knownTemplates.add(o.getString("title") to steps)) continue
+                dao.upsertTemplate(Template(
+                    title = o.getString("title"),
+                    category = o.optString("category", ""),
+                    priority = Priority.valueOf(o.optString("priority", "MEDIUM")),
+                    energy = Energy.valueOf(o.optString("energy", "ANY")),
+                    recurrence = Recurrence.valueOf(o.optString("recurrence", "NONE")),
+                    steps = steps,
+                ))
+                templateCount++
+            }
+        }
+
+        refreshWidget()
+        return ImportReport(imported, skipped, templateCount)
     }
+
+    // --- task writes -------------------------------------------------------
 
     suspend fun byId(id: Long) = dao.byId(id)
 
@@ -115,6 +193,7 @@ class TodoRepository(private val context: Context) {
                 dueAt = todo.dueAt?.let { roll(it, todo.recurrence) },
                 reminderAt = todo.reminderAt?.let { roll(it, todo.recurrence) },
                 createdAt = System.currentTimeMillis(),
+                deferredUntil = null,
             )
             val nextId = save(next)
             carriedSteps.forEachIndexed { i, s ->
@@ -156,6 +235,7 @@ class TodoRepository(private val context: Context) {
         }
         refreshWidget()
     }
+
     /** Root fix for stale widget: every data mutation pokes Glance. */
     private suspend fun refreshWidget() {
         runCatching { de.taymaerz.foundlist.widget.refreshTodoWidget(context) }
@@ -179,5 +259,18 @@ class TodoRepository(private val context: Context) {
             }
         } while (cal.timeInMillis <= System.currentTimeMillis())
         return cal.timeInMillis
+    }
+
+    companion object {
+        /** When "not today" tasks come back: early morning tomorrow. */
+        fun startOfTomorrow(now: Long = System.currentTimeMillis()): Long =
+            Calendar.getInstance().apply {
+                timeInMillis = now
+                add(Calendar.DAY_OF_YEAR, 1)
+                set(Calendar.HOUR_OF_DAY, 4)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
     }
 }

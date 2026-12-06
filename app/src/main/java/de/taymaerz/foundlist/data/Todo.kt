@@ -11,7 +11,10 @@ enum class Recurrence { NONE, DAILY, WEEKLY, MONTHLY }
 
 enum class Energy { ANY, LOW, HIGH }
 
-@Entity(tableName = "todos")
+@Entity(
+    tableName = "todos",
+    indices = [Index("done"), Index("dueAt")],
+)
 data class Todo(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
@@ -25,6 +28,10 @@ data class Todo(
     val done: Boolean = false,
     val doneAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
+    /** lives in "Later" instead of on Today, no due date needed */
+    val someday: Boolean = false,
+    /** "not today": hidden from Today until this timestamp (start of tomorrow) */
+    val deferredUntil: Long? = null,
 )
 
 @Entity(

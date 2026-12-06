@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [Todo::class, Subtask::class, Template::class], version = 3, exportSchema = false)
+@Database(entities = [Todo::class, Subtask::class, Template::class], version = 4, exportSchema = false)
 abstract class TodoDatabase : RoomDatabase() {
     abstract fun todos(): TodoDao
 
@@ -42,11 +42,25 @@ abstract class TodoDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Today / Later split ("not today" keeps deferredUntil)
+                db.execSQL("ALTER TABLE todos ADD COLUMN someday INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE todos ADD COLUMN deferredUntil INTEGER")
+                // the list queries filter on done and sort on dueAt
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_todos_done ON todos(done)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_todos_dueAt ON todos(dueAt)")
+            }
+        }
+
+        /** Every migration, oldest first. Kept visible so tests can replay them. */
+        internal val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+
         fun get(context: Context): TodoDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext, TodoDatabase::class.java, "foundlist.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+                ).addMigrations(*ALL_MIGRATIONS).build().also { instance = it }
             }
     }
 }
