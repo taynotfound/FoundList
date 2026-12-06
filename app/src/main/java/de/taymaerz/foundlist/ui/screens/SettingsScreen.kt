@@ -27,6 +27,7 @@ import de.taymaerz.foundlist.data.TodoRepository
 import de.taymaerz.foundlist.reminders.Reminders
 import de.taymaerz.foundlist.ui.theme.DoodleIcons
 import de.taymaerz.foundlist.util.Prefs
+import de.taymaerz.foundlist.util.Updates
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -37,6 +38,8 @@ fun SettingsScreen(repo: TodoRepository, outerPadding: PaddingValues, onStats: (
     val snackbar = remember { SnackbarHostState() }
 
     var notificationsAllowed by remember { mutableStateOf(Reminders.notificationsAllowed(context)) }
+    var update by remember { mutableStateOf<Updates.Result?>(null) }
+    var checkingUpdate by remember { mutableStateOf(false) }
     // system settings are where a denied permission actually gets fixed, so re-read on return
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
@@ -290,12 +293,51 @@ fun SettingsScreen(repo: TodoRepository, outerPadding: PaddingValues, onStats: (
                         .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                 )
             })
+            // Sideloaded APKs never get an update prompt, so the app has to offer one itself.
+            SettingsRow(
+                icon = { Icon(DoodleIcons.Sparkle, null) },
+                title = when (val s = update) {
+                    null -> if (checkingUpdate) "Checking for updates…" else "Check for updates"
+                    is Updates.Result.UpToDate -> "Up to date · v${s.current}"
+                    is Updates.Result.Available -> "Update to v${s.latest} available - tap to open"
+                    is Updates.Result.Failed -> "Couldn't check for updates - tap to retry"
+                },
+                onClick = {
+                    when (val s = update) {
+                        is Updates.Result.Available -> Updates.open(context, s.url)
+                        else -> if (!checkingUpdate) {
+                            scope.launch {
+                                checkingUpdate = true
+                                update = Updates.check(context)
+                                checkingUpdate = false
+                            }
+                        }
+                    }
+                },
+            )
+            (update as? Updates.Result.Available)?.let { s ->
+                if (s.notes.isNotBlank()) {
+                    Text(
+                        s.notes.lines().filter { it.isNotBlank() }.take(4).joinToString("\n"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            (update as? Updates.Result.Failed)?.let { s ->
+                Text(
+                    "Still works offline: ${s.why}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
             SettingsRow(icon = { Icon(DoodleIcons.Code, null) }, title = "Source code", onClick = {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/taynotfound/FoundList")))
             })
 
             Text(
-                "FoundList 3.1 · made with ♥ for brains that wander",
+                "FoundList ${Updates.currentVersion(context)} · made with ♥ for brains that wander",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 16.dp),

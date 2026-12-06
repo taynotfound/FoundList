@@ -54,7 +54,7 @@ All modes are opt-in and none of them can punish you:
 
 ## <img src="assets/icons/heart.svg" width="22"> Your data
 
-Everything stays on your device. No accounts, no network, no tracking. JSON export/import for backups - tasks, steps and templates - and importing the same file twice is harmless: it skips what's already there. Settings tells you how long ago your last backup was. Streak-free statistics, numbers without guilt.
+Everything stays on your device. No accounts, no tracking, and no network calls except the one you trigger yourself with **Settings → Check for updates**, which asks GitHub for the latest release and opens its download page if there is something newer. JSON export/import for backups - tasks, steps and templates - and importing the same file twice is harmless: it skips what's already there. Settings tells you how long ago your last backup was. Streak-free statistics, numbers without guilt.
 
 ## <img src="assets/icons/flower.svg" width="22"> Tech
 
