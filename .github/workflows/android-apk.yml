@@ -127,12 +127,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          # Gradle hides the assertion itself, so a failure prints the XML reports.
-          script: |
-            ./gradlew connectedDebugAndroidTest || {
-              find app/build/outputs/androidTest-results -name '*.xml' -exec cat {} \;
-              exit 1
-            }
+          script: bash .github/scripts/smoke.sh
 
       - name: Upload test reports
         if: failure()
