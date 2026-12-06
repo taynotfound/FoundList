@@ -10,7 +10,7 @@ FoundList is a native Android app (Kotlin + Jetpack Compose) built for ADHD and 
 
 ## <img src="assets/icons/checkbox.svg" width="22"> Tasks
 
-- **Today** - open tasks, soonest due first. Search, energy filters, and a "Just one thing" mode when everything is too much.
+- **Today** - what needs you now, soonest due first. Everything else waits in a collapsed **Later** list, and "Not today" hides a task until tomorrow without touching its due date. Search (tasks *and* steps), energy filters, and a "Just one thing" mode when everything is too much.
 - **Subtasks** - break big scary tasks into small steps with a progress bar. Add steps while creating a task, tick them off, reorder them with the arrows.
 - **Priorities, categories & energy tags** - organize when it helps, skip it when it doesn't.
 - **Templates** - one tap to re-add common chores, steps included.
@@ -25,7 +25,8 @@ Type it like you'd say it: `next christmas`, `in 3 days`, `freitag abend`, `tomo
 - System alarms, survive reboots.
 - Varied, kind notification texts - never the same nag twice.
 - **Done / Snooze / Tomorrow** buttons right on the notification - the snooze length is yours to pick (15 min to 2 h).
-- Recurring tasks (daily, weekly, monthly) quietly schedule the next round.
+- Recurring tasks (daily, weekly, monthly) quietly schedule the next round, keep their steps, and can skip a single round.
+- Settings shows whether notifications are allowed, offers a **test reminder**, and links to the exact-alarm setting when Android is holding alarms back.
 
 ## <img src="assets/icons/gamepad.svg" width="22"> Choose your own gamification
 
@@ -41,7 +42,7 @@ All modes are opt-in and none of them can punish you:
 
 ## <img src="assets/icons/widget.svg" width="22"> Everywhere you are
 
-- **Home-screen widget** with your open tasks, their step progress, and a checkbox you can tap right there.
+- **Home-screen widget** with your open tasks, their step progress, and a checkbox you can tap right there. Follows light/dark, and each row opens the task it shows.
 - **Share text** from any app straight into a task.
 - **Quick-settings tile** and long-press app shortcut for instant capture.
 
@@ -53,7 +54,7 @@ All modes are opt-in and none of them can punish you:
 
 ## <img src="assets/icons/heart.svg" width="22"> Your data
 
-Everything stays on your device. No accounts, no network, no tracking. JSON export/import for backups. Streak-free statistics - numbers without guilt.
+Everything stays on your device. No accounts, no network, no tracking. JSON export/import for backups - tasks, steps and templates - and importing the same file twice is harmless: it skips what's already there. Settings tells you how long ago your last backup was. Streak-free statistics, numbers without guilt.
 
 ## <img src="assets/icons/flower.svg" width="22"> Tech
 
