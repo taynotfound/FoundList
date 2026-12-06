@@ -58,6 +58,18 @@ suspend fun refreshTodoWidget(context: Context) {
 /** Parameter carrying which task a widget checkbox belongs to. */
 internal val todoIdParam = ActionParameters.Key<Long>("todoId")
 
+/** Tapping a task row opens that task: Glance 1.1 has no Intent overload for actions. */
+class OpenTaskAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val id = parameters[todoIdParam] ?: return
+        context.startActivity(
+            Intent(context, MainActivity::class.java)
+                .putExtra("todoId", id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
+}
+
 /** Tapping a drawn checkbox ticks the task off without opening the app. */
 class ToggleTaskAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
@@ -125,7 +137,7 @@ class TodoWidget : GlanceAppWidget() {
         val inkIds = listOf(R.color.widget_ink_1, R.color.widget_ink_2, R.color.widget_ink_3)
         val inks = inkIds.map { ContextCompat.getColor(context, it) }
         val accent = ContextCompat.getColor(context, R.color.widget_accent)
-        val squiggle = doodleSquiggle(ColorUtils.setAlphaComponent(accent, 0.6f))
+        val squiggle = doodleSquiggle(ColorUtils.setAlphaComponent(accent, 153)) // 60% alpha
         val boxes = tasks.mapIndexed { i, _ -> doodleBox(inks[i % inks.size]) }
         val bg = ColorProvider(R.color.widget_bg)
         val titleColor = ColorProvider(R.color.widget_text)
@@ -184,9 +196,7 @@ class TodoWidget : GlanceAppWidget() {
                                 maxLines = 1,
                                 // tapping the task opens that task, not just the app
                                 modifier = GlanceModifier.clickable(
-                                    actionStartActivity(
-                                        Intent(context, MainActivity::class.java).putExtra("todoId", t.id)
-                                    )
+                                    actionRunCallback<OpenTaskAction>(actionParametersOf(todoIdParam to t.id))
                                 ),
                                 style = TextStyle(color = titleColor, fontSize = 14.sp),
                             )
