@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "de.taymaerz.foundlist"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "de.taymaerz.foundlist"
@@ -74,9 +74,10 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.core:core-splashscreen:1.0.1")
 
-    implementation("androidx.room:room-runtime:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
-    ksp("androidx.room:room-compiler:2.6.1")
+    // Room 2.7+ is the first line that supports KSP2, which the current KSP requires
+    implementation("androidx.room:room-runtime:2.8.5")
+    implementation("androidx.room:room-ktx:2.8.5")
+    ksp("androidx.room:room-compiler:2.8.5")
 
     implementation("androidx.glance:glance-appwidget:1.1.0")
 
