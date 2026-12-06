@@ -51,7 +51,7 @@ class TodoRepository(private val context: Context) {
         val idMap = mutableMapOf<Long, Long>()
         for (i in 0 until todos.length()) {
             val o = todos.getJSONObject(i)
-            val newId = dao.upsert(Todo(
+            val newId = dao.insert(Todo(
                 title = o.getString("title"), notes = o.optString("notes"),
                 category = o.optString("category"),
                 priority = Priority.valueOf(o.optString("priority", "MEDIUM")),
@@ -81,8 +81,10 @@ class TodoRepository(private val context: Context) {
     suspend fun byId(id: Long) = dao.byId(id)
 
     suspend fun save(todo: Todo): Long {
-        val id = dao.upsert(todo)
-        val saved = todo.copy(id = if (todo.id == 0L) id else todo.id)
+        // Insert new tasks, update existing ones. Never REPLACE: that deletes the row
+        // and cascades the task's subtasks away (issue: "Steps dont save").
+        val saved = if (todo.id == 0L) todo.copy(id = dao.insert(todo))
+        else todo.also { dao.update(it) }
         if (saved.reminderAt != null && !saved.done) Reminders.schedule(context, saved)
         else Reminders.cancel(context, saved.id)
         refreshWidget()
@@ -92,7 +94,7 @@ class TodoRepository(private val context: Context) {
     suspend fun setDone(todo: Todo, done: Boolean) {
         if (done && todo.recurrence != Recurrence.NONE) {
             // recurring: complete this instance, roll due/reminder forward
-            dao.upsert(todo.copy(done = true, doneAt = System.currentTimeMillis()))
+            dao.update(todo.copy(done = true, doneAt = System.currentTimeMillis()))
             Reminders.cancel(context, todo.id)
             val next = todo.copy(
                 id = 0,
@@ -104,7 +106,7 @@ class TodoRepository(private val context: Context) {
             )
             save(next)
         } else {
-            dao.upsert(todo.copy(done = done, doneAt = if (done) System.currentTimeMillis() else null))
+            dao.update(todo.copy(done = done, doneAt = if (done) System.currentTimeMillis() else null))
             if (done) Reminders.cancel(context, todo.id)
             else if (todo.reminderAt != null) Reminders.schedule(context, todo)
         }

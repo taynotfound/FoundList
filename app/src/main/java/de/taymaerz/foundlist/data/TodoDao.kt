@@ -38,8 +38,13 @@ interface TodoDao {
     @Query("SELECT DISTINCT category FROM todos WHERE category != '' ORDER BY category")
     fun categories(): Flow<List<String>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(todo: Todo): Long
+    // No REPLACE here on purpose: INSERT OR REPLACE deletes the existing row first, and
+    // subtasks has ON DELETE CASCADE - so every save would wipe that task's steps.
+    @Insert
+    suspend fun insert(todo: Todo): Long
+
+    @Update
+    suspend fun update(todo: Todo)
 
     @Delete
     suspend fun delete(todo: Todo)
