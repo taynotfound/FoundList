@@ -31,9 +31,9 @@ jobs:
       - name: Unit tests
         run: ./gradlew testDebugUnitTest
 
-      # Real release signing: add SIGNING_KEYSTORE_BASE64 (base64 of the .jks) plus
-      # SIGNING_STORE_PASSWORD, SIGNING_KEY_ALIAS and SIGNING_KEY_PASSWORD as repo
-      # secrets. Without them the build falls back to the debug key.
+      # Releases are signed with the repo's own key (secrets SIGNING_*). Without it
+      # every build gets a fresh debug key and the next APK cannot install over the
+      # last one, so a release refuses to build unsigned instead of shipping a trap.
       - name: Decode release keystore
         env:
           KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
@@ -42,8 +42,11 @@ jobs:
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/foundlist.jks"
             echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/foundlist.jks" >> "$GITHUB_ENV"
             echo "Using release keystore"
+          elif [ "${{ inputs.release }}" = "true" ]; then
+            echo "::error::SIGNING_KEYSTORE_BASE64 is missing; a release must be signed with the stable key"
+            exit 1
           else
-            echo "No keystore secret, release will be debug-signed"
+            echo "No keystore (not a release run), building debug-signed"
           fi
 
       - name: Lint
@@ -60,6 +63,13 @@ jobs:
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: ./gradlew assembleRelease bundleRelease
+
+      - name: Verify release signature
+        if: ${{ inputs.release }}
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs "$APK"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
@@ -86,3 +96,44 @@ jobs:
           gh release create "$TAG" "FoundList-${TAG}.apk" \
             --title "FoundList $TAG" \
             --notes "$NOTES"
+
+  # Unit tests run on the JVM, which cannot tell that the app actually opens.
+  # This job starts a real emulator and runs the instrumented smoke test.
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Instrumented smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: ./gradlew connectedDebugAndroidTest
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-test-reports
+          path: |
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
