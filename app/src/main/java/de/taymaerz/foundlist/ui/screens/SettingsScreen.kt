@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import de.taymaerz.foundlist.data.TodoRepository
 import de.taymaerz.foundlist.reminders.Reminders
 import de.taymaerz.foundlist.ui.theme.DoodleIcons
+import de.taymaerz.foundlist.util.AutoBackup
 import de.taymaerz.foundlist.util.Prefs
 import de.taymaerz.foundlist.util.Updates
 import kotlinx.coroutines.launch
@@ -276,6 +277,65 @@ fun SettingsScreen(repo: TodoRepository, outerPadding: PaddingValues, onStats: (
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            // Export is a manual, forgettable action; a folder makes it automatic.
+            val treeLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.OpenDocumentTree()
+            ) { tree ->
+                tree?.let {
+                    scope.launch {
+                        if (!AutoBackup.setFolder(context, it)) {
+                            snackbar.showSnackbar("Couldn't keep access to that folder")
+                            return@launch
+                        }
+                        val wrote = AutoBackup.writeNow(context, repo)
+                        snackbar.showSnackbar(
+                            if (wrote) "Automatic backups on" else "Folder saved, but the first backup failed"
+                        )
+                    }
+                }
+            }
+            SettingsRow(
+                icon = { Icon(DoodleIcons.Save, null) },
+                title = if (Prefs.autoBackupUri.value.isBlank()) {
+                    "Automatic backup: off - pick a folder"
+                } else {
+                    "Automatic backup: on"
+                },
+                onClick = { treeLauncher.launch(null) },
+            )
+            if (Prefs.autoBackupUri.value.isNotBlank()) {
+                Text(
+                    "After each change FoundList writes ${AutoBackup.FILE_NAME} to " +
+                        "\"${AutoBackup.folderName(context) ?: "the folder you picked"}\". " +
+                        "A folder your own cloud syncs is a backup you never have to remember.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SettingsRow(
+                    icon = { Icon(DoodleIcons.Import, null) },
+                    title = "Restore from automatic backup",
+                    onClick = {
+                        scope.launch {
+                            val json = AutoBackup.readLatest(context)
+                            if (json == null) {
+                                snackbar.showSnackbar("No backup in that folder yet")
+                            } else {
+                                repo.importJson(json)
+                                snackbar.showSnackbar("Backup restored")
+                            }
+                        }
+                    },
+                )
+                SettingsRow(
+                    icon = { Icon(DoodleIcons.Sweep, null) },
+                    title = "Stop automatic backups",
+                    onClick = {
+                        AutoBackup.clear(context)
+                        Toast.makeText(context, "Automatic backups off", Toast.LENGTH_SHORT).show()
+                    },
+                )
+            }
             SettingsRow(icon = { Icon(DoodleIcons.Sweep, null) }, title = "Clear completed tasks", onClick = {
                 scope.launch {
                     // deleting finished tasks used to be silent and final; keep them for an undo

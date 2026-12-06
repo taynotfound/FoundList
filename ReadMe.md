@@ -54,21 +54,24 @@ All modes are opt-in and none of them can punish you:
 
 ## <img src="assets/icons/heart.svg" width="22"> Your data
 
-Everything stays on your device. No accounts, no tracking, and no network calls except the one you trigger yourself with **Settings → Check for updates**, which asks GitHub for the latest release and opens its download page if there is something newer. JSON export/import for backups - tasks, steps and templates - and importing the same file twice is harmless: it skips what's already there. Settings tells you how long ago your last backup was. Streak-free statistics, numbers without guilt.
+Everything stays on your device. No accounts, no tracking, and no network calls except the one you trigger yourself with **Settings → Check for updates**, which asks GitHub for the latest release and opens its download page if there is something newer. JSON export/import for backups - tasks, steps and templates - and importing the same file twice is harmless: it skips what's already there. Settings tells you how long ago your last backup was. Pick a folder under **Settings → Automatic backup** and FoundList rewrites `foundlist-backup.json` there after changes and whenever you leave the app, so a reinstall or a dead phone is recoverable; point it at a folder your own cloud syncs and that is your backup, no server involved. On a fresh install with an empty list it offers to restore it. Streak-free statistics, numbers without guilt.
 
 ## <img src="assets/icons/flower.svg" width="22"> Tech
 
 - Kotlin, Jetpack Compose, Material 3, Glance
-- Room for storage, AlarmManager + BootReceiver for reminders
-- minSdk 29 (Android 10), targetSdk 35
+- Room for storage, AlarmManager for reminders (re-armed on boot, clock/timezone change, app update and exact-alarm permission change)
+- minSdk 29 (Android 10), targetSdk 35, compileSdk 37.2
 
 ## Building
 
 ```
-./gradlew test assembleRelease
+./gradlew test assembleRelease      # unit tests + APK
+./gradlew connectedDebugAndroidTest  # needs a device or emulator
 ```
 
-APK lands in `app/build/outputs/apk/release/`. CI builds and attaches an APK to every release.
+APK lands in `app/build/outputs/apk/release/`. CI runs unit tests, lint, an instrumented smoke test on an emulator, and attaches an APK to every release.
+
+Release builds are signed with a stable key so each APK installs over the last one. Locally, point `SIGNING_KEYSTORE_PATH`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and `SIGNING_KEY_PASSWORD` at your keystore; on CI the same values come from `SIGNING_KEYSTORE_BASE64` and the other `SIGNING_*` secrets. Without them the build falls back to the debug key, and a release run fails on purpose rather than ship an APK that cannot be updated.
 
 ## License
 

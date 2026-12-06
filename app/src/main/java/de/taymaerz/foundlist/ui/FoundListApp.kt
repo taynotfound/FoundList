@@ -18,7 +18,10 @@ import de.taymaerz.foundlist.ui.screens.SettingsScreen
 import de.taymaerz.foundlist.ui.screens.StatsScreen
 import de.taymaerz.foundlist.ui.screens.TodayScreen
 import de.taymaerz.foundlist.ui.theme.DoodleIcons
+import de.taymaerz.foundlist.util.AutoBackup
 import de.taymaerz.foundlist.util.Prefs
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 @Composable
 fun FoundListApp(startNewTask: Boolean = false, startTodoId: Long? = null) {
@@ -47,6 +50,14 @@ fun FoundListApp(startNewTask: Boolean = false, startTodoId: Long? = null) {
             Prefs.save(context)
             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+
+    // An empty list plus a configured backup folder is what a reinstall looks like.
+    val scope = rememberCoroutineScope()
+    var restoreJson by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        if (!Prefs.onboarded.value || AutoBackup.folder(context) == null) return@LaunchedEffect
+        if (repo.open.first().isEmpty()) restoreJson = AutoBackup.readLatest(context)
     }
 
     val tabs = listOf(
@@ -109,5 +120,29 @@ fun FoundListApp(startNewTask: Boolean = false, startTodoId: Long? = null) {
                 }) { Text("Got it") }
             },
         )
+    }
+
+    if (Prefs.onboarded.value) {
+        restoreJson?.let { json ->
+            AlertDialog(
+                onDismissRequest = { restoreJson = null },
+                title = { Text("Restore your backup?") },
+                text = {
+                    Text(
+                        "FoundList found the automatic backup in the folder you picked, " +
+                            "but this list is empty. Bring those tasks back?"
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        restoreJson = null
+                        scope.launch { repo.importJson(json) }
+                    }) { Text("Restore") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { restoreJson = null }) { Text("Start empty") }
+                },
+            )
+        }
     }
 }

@@ -21,6 +21,10 @@ object Prefs {
     /** so the notification permission is asked once, not on every launch */
     lateinit var askedNotifications: MutableState<Boolean>
     lateinit var onboarded: MutableState<Boolean>
+    /** SAF tree uri of the folder automatic backups go to, blank = off */
+    lateinit var autoBackupUri: MutableState<String>
+    /** epoch millis of the last automatic write, 0 = never */
+    lateinit var lastAutoBackupAt: MutableState<Long>
 
     val snoozeLabel: String
         get() = if (snoozeMinutes.value % 60 == 0) "In ${snoozeMinutes.value / 60}h" else "In ${snoozeMinutes.value} min"
@@ -35,6 +39,8 @@ object Prefs {
         lastBackupAt = mutableStateOf(sp.getLong("lastBackupAt", 0L))
         askedNotifications = mutableStateOf(sp.getBoolean("askedNotifications", false))
         onboarded = mutableStateOf(sp.getBoolean("onboarded", false))
+        autoBackupUri = mutableStateOf(sp.getString("autoBackupUri", "")!!)
+        lastAutoBackupAt = mutableStateOf(sp.getLong("lastAutoBackupAt", 0L))
     }
 
     fun save(context: Context) {
@@ -47,6 +53,8 @@ object Prefs {
             .putLong("lastBackupAt", lastBackupAt.value)
             .putBoolean("askedNotifications", askedNotifications.value)
             .putBoolean("onboarded", onboarded.value)
+            .putString("autoBackupUri", autoBackupUri.value)
+            .putLong("lastAutoBackupAt", lastAutoBackupAt.value)
             .apply()
     }
 }

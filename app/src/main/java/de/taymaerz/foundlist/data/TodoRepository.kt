@@ -239,6 +239,8 @@ class TodoRepository(private val context: Context) {
     /** Root fix for stale widget: every data mutation pokes Glance. */
     private suspend fun refreshWidget() {
         runCatching { de.taymaerz.foundlist.widget.refreshTodoWidget(context) }
+        // no-op unless the user picked a folder in Settings, and throttled inside
+        de.taymaerz.foundlist.util.AutoBackup.maybeWrite(context, this)
     }
 
     /** Encouragement line after completing a task: milestone when hit, else a varied toast. */
