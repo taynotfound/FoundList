@@ -35,10 +35,12 @@ class AppSmokeTest {
             compose.onNodeWithText("Got it").performClick()
         }
 
-        compose.onNodeWithText("Today").assertIsDisplayed()
+        // "Today" is both the screen title and a bottom tab, so it is not a unique
+        // anchor; the floating button is.
+        compose.onNodeWithText("New task").assertIsDisplayed()
 
         compose.activityRule.scenario.recreate()
-        compose.onNodeWithText("Today").assertIsDisplayed()
+        compose.onNodeWithText("New task").assertIsDisplayed()
 
         compose.onNodeWithText("New task").performClick()
         compose.onNodeWithText("Save").assertIsDisplayed()
