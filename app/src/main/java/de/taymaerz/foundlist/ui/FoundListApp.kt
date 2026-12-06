@@ -54,7 +54,7 @@ fun FoundListApp(startNewTask: Boolean = false) {
     ) { padding ->
         NavHost(nav, startDestination = "today") {
             composable("today") { TodayScreen(repo, padding, onEdit = { nav.navigate("edit/$it") }) }
-            composable("history") { HistoryScreen(repo, padding) }
+            composable("history") { HistoryScreen(repo, padding, onEdit = { nav.navigate("edit/$it") }) }
             composable("settings") { SettingsScreen(repo, padding, onStats = { nav.navigate("stats") }) }
             composable("stats") { StatsScreen(repo, onBack = { nav.popBackStack() }) }
             composable("edit/{id}") { entry ->

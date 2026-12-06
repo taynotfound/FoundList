@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(repo: TodoRepository, outerPadding: PaddingValues, onStats: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -54,6 +55,7 @@ fun SettingsScreen(repo: TodoRepository, outerPadding: PaddingValues, onStats: (
     Scaffold(
         modifier = Modifier.padding(bottom = outerPadding.calculateBottomPadding()),
         topBar = { TopAppBar(title = { Text("Settings") }) },
+        snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(
             Modifier.padding(padding).padding(horizontal = 16.dp).verticalScroll(rememberScrollState()),
@@ -152,6 +154,24 @@ fun SettingsScreen(repo: TodoRepository, outerPadding: PaddingValues, onStats: (
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Text("Reminders", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            Text(
+                "How long the snooze button on a notification waits",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val snoozeChoices = listOf(15, 30, 60, 120)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                snoozeChoices.forEachIndexed { i, m ->
+                    SegmentedButton(
+                        selected = Prefs.snoozeMinutes.value == m,
+                        onClick = { Prefs.snoozeMinutes.value = m; Prefs.save(context) },
+                        shape = SegmentedButtonDefaults.itemShape(i, snoozeChoices.size),
+                    ) { Text(if (m % 60 == 0) "${m / 60}h" else "${m}m") }
+                }
+            }
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Text("Data", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
 
             SettingsRow(icon = { Icon(DoodleIcons.Stats, null) }, title = "Statistics", onClick = onStats)
@@ -162,7 +182,15 @@ fun SettingsScreen(repo: TodoRepository, outerPadding: PaddingValues, onStats: (
                 importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
             })
             SettingsRow(icon = { Icon(DoodleIcons.Sweep, null) }, title = "Clear completed tasks", onClick = {
-                scope.launch { repo.clearCompleted() }
+                scope.launch {
+                    // deleting finished tasks used to be silent and final; keep them for an undo
+                    val cleared = repo.clearCompleted()
+                    val res = snackbar.showSnackbar(
+                        "Cleared ${cleared.todos.size} finished task${if (cleared.todos.size == 1) "" else "s"}",
+                        actionLabel = "Undo",
+                    )
+                    if (res == SnackbarResult.ActionPerformed) repo.restore(cleared)
+                }
             })
             SettingsRow(icon = { Icon(DoodleIcons.Bell, null) }, title = "Notification settings", onClick = {
                 context.startActivity(

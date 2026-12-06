@@ -9,16 +9,21 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
+import androidx.glance.action.actionStartActivity
+import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
-import androidx.glance.action.actionStartActivity
-import androidx.glance.action.clickable
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
+import androidx.glance.layout.defaultWeight
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
@@ -37,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.taymaerz.foundlist.MainActivity
 import de.taymaerz.foundlist.data.TodoDatabase
+import de.taymaerz.foundlist.data.TodoRepository
 
 class TodoWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TodoWidget()
@@ -45,6 +51,20 @@ class TodoWidgetReceiver : GlanceAppWidgetReceiver() {
 /** Called by the repository after every data change so the widget never goes stale. */
 suspend fun refreshTodoWidget(context: Context) {
     TodoWidget().updateAll(context)
+}
+
+/** Parameter carrying which task a widget checkbox belongs to. */
+internal val todoIdParam = ActionParameters.Key<Long>("todoId")
+
+/** Tapping a drawn checkbox ticks the task off without opening the app. */
+class ToggleTaskAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val id = parameters[todoIdParam] ?: return
+        val repo = TodoRepository(context)
+        val todo = repo.byId(id) ?: return
+        repo.setDone(todo, !todo.done)
+        TodoWidget().updateAll(context)
+    }
 }
 
 /** Doodle accent colors - one per task row, cycled. */
@@ -100,7 +120,10 @@ private fun doodleSquiggle(color: Int, w: Int = 560, h: Int = 16): Bitmap {
 
 class TodoWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val tasks = TodoDatabase.get(context).todos().topOpen()
+        val dao = TodoDatabase.get(context).todos()
+        val tasks = dao.topOpen()
+        // step counts for the visible rows, so the widget can show "2/4"
+        val stepsByTodo = runCatching { dao.allSubtasks() }.getOrDefault(emptyList()).groupBy { it.todoId }
         val squiggle = doodleSquiggle(inks[0].copy(alpha = 0.6f).toArgb())
         val boxes = tasks.mapIndexed { i, _ -> doodleBox(inks[i % inks.size].toArgb()) }
 
@@ -109,10 +132,12 @@ class TodoWidget : GlanceAppWidget() {
                 modifier = GlanceModifier.fillMaxSize()
                     .background(Color(0xFF15181A))
                     .cornerRadius(24.dp)
-                    .padding(14.dp)
-                    .clickable(actionStartActivity<MainActivity>()),
+                    .padding(14.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = GlanceModifier.fillMaxWidth().clickable(actionStartActivity<MainActivity>()),
+                ) {
                     Text(
                         "today~",
                         style = TextStyle(
@@ -139,13 +164,25 @@ class TodoWidget : GlanceAppWidget() {
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = GlanceModifier.fillMaxWidth().padding(vertical = 3.dp),
                         ) {
-                            Image(ImageProvider(boxes[i]), null, GlanceModifier.size(20.dp))
+                            Image(
+                                ImageProvider(boxes[i]), "Tick task",
+                                GlanceModifier.size(20.dp)
+                                    .clickable(actionRunCallback<ToggleTaskAction>(actionParametersOf(todoIdParam to t.id))),
+                            )
                             Spacer(GlanceModifier.width(10.dp))
                             Text(
                                 t.title,
                                 maxLines = 1,
+                                modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity<MainActivity>()),
                                 style = TextStyle(color = ColorProvider(Color(0xFFE6E9E9)), fontSize = 14.sp),
                             )
+                            val steps = stepsByTodo[t.id]
+                            if (steps != null && steps.isNotEmpty()) {
+                                Text(
+                                    " ${steps.count { it.done }}/${steps.size}",
+                                    style = TextStyle(color = ColorProvider(Color(0xFF7A8C8E)), fontSize = 11.sp),
+                                )
+                            }
                         }
                     }
                 }

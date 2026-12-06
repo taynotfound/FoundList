@@ -11,6 +11,10 @@ import de.taymaerz.foundlist.R
 import de.taymaerz.foundlist.util.Encourage
 
 class ReminderReceiver : BroadcastReceiver() {
+    /** e.g. "In 1h", falls back to the 1h default if prefs were never loaded. */
+    private fun snoozeLabel(): String =
+        runCatching { de.taymaerz.foundlist.util.Prefs.snoozeLabel }.getOrDefault("In 1h")
+
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getLongExtra("id", 0)
         val title = intent.getStringExtra("title") ?: "Task reminder"
@@ -34,7 +38,7 @@ class ReminderReceiver : BroadcastReceiver() {
             .setContentIntent(tap)
             .setAutoCancel(true)
             .addAction(0, "Done", action(ActionReceiver.ACTION_DONE))
-            .addAction(0, "In 1h", action(ActionReceiver.ACTION_SNOOZE_1H))
+            .addAction(0, snoozeLabel(), action(ActionReceiver.ACTION_SNOOZE))
             .addAction(0, "Tomorrow", action(ActionReceiver.ACTION_SNOOZE_TOMORROW))
             .build()
         context.getSystemService(NotificationManager::class.java).notify(id.toInt(), notif)

@@ -14,6 +14,11 @@ object Prefs {
     lateinit var palette: MutableState<Palette>
     lateinit var gamification: MutableState<Gamification>
     lateinit var handwritingFont: MutableState<Boolean>
+    /** minutes the notification "snooze" button adds; user-selectable */
+    lateinit var snoozeMinutes: MutableState<Int>
+
+    val snoozeLabel: String
+        get() = if (snoozeMinutes.value % 60 == 0) "In ${snoozeMinutes.value / 60}h" else "In ${snoozeMinutes.value} min"
 
     fun init(context: Context) {
         val sp = context.getSharedPreferences("prefs", Context.MODE_PRIVATE)
@@ -21,6 +26,7 @@ object Prefs {
         palette = mutableStateOf(Palette.valueOf(sp.getString("palette", "DYNAMIC")!!))
         gamification = mutableStateOf(Gamification.valueOf(sp.getString("gamification", "GENTLE")!!))
         handwritingFont = mutableStateOf(sp.getBoolean("handwriting", true))
+        snoozeMinutes = mutableStateOf(sp.getInt("snoozeMinutes", 60))
     }
 
     fun save(context: Context) {
@@ -29,6 +35,7 @@ object Prefs {
             .putString("palette", palette.value.name)
             .putString("gamification", gamification.value.name)
             .putBoolean("handwriting", handwritingFont.value)
+            .putInt("snoozeMinutes", snoozeMinutes.value)
             .apply()
     }
 }

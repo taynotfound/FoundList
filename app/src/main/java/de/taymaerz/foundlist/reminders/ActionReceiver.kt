@@ -10,11 +10,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
-/** Handles notification action buttons: done, snooze 1h, snooze to tomorrow morning. */
+/** Handles notification action buttons: done, snooze (user-set length), snooze to tomorrow morning. */
 class ActionReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_DONE = "de.taymaerz.foundlist.DONE"
-        const val ACTION_SNOOZE_1H = "de.taymaerz.foundlist.SNOOZE_1H"
+        const val ACTION_SNOOZE = "de.taymaerz.foundlist.SNOOZE"
         const val ACTION_SNOOZE_TOMORROW = "de.taymaerz.foundlist.SNOOZE_TOMORROW"
     }
 
@@ -28,8 +28,11 @@ class ActionReceiver : BroadcastReceiver() {
                 val todo = repo.byId(id) ?: return@launch
                 when (intent.action) {
                     ACTION_DONE -> repo.setDone(todo, true)
-                    ACTION_SNOOZE_1H ->
-                        repo.save(todo.copy(reminderAt = System.currentTimeMillis() + 60 * 60 * 1000))
+                    ACTION_SNOOZE -> {
+                        val minutes = runCatching { de.taymaerz.foundlist.util.Prefs.snoozeMinutes.value }
+                            .getOrDefault(60)
+                        repo.save(todo.copy(reminderAt = System.currentTimeMillis() + minutes * 60_000L))
+                    }
                     ACTION_SNOOZE_TOMORROW -> {
                         val t = Calendar.getInstance().apply {
                             add(Calendar.DAY_OF_YEAR, 1)

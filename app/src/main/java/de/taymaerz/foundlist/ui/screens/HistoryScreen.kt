@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HistoryScreen(repo: TodoRepository, outerPadding: PaddingValues) {
+fun HistoryScreen(repo: TodoRepository, outerPadding: PaddingValues, onEdit: (Long) -> Unit) {
     val todos by repo.completed.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
 
@@ -36,7 +36,7 @@ fun HistoryScreen(repo: TodoRepository, outerPadding: PaddingValues) {
                     TodoCard(
                         todo = todo,
                         onToggle = { scope.launch { repo.setDone(todo, false) } },
-                        onClick = {},
+                        onClick = { onEdit(todo.id) },
                         onDelete = { scope.launch { repo.delete(todo) } },
                     )
                 }
