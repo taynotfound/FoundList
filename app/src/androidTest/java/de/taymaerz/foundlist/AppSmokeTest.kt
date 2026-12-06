@@ -3,7 +3,8 @@ package de.taymaerz.foundlist
 import android.Manifest
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -55,11 +56,11 @@ class AppSmokeTest {
     private fun awaitToday() {
         runCatching {
             compose.waitUntil(15_000) {
-                compose.onAllNodesWithText("New task").fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodesWithTag("new-task").fetchSemanticsNodes().isNotEmpty()
             }
         }.onFailure { e ->
             throw AssertionError(
-                "No 'New task' node after 15s (onboarded=${Prefs.onboarded.value}). Tree:\n" +
+                "No 'new-task' node after 15s (onboarded=${Prefs.onboarded.value}). Tree:\n" +
                     compose.onRoot(useUnmergedTree = true).printToString(),
                 e,
             )
@@ -71,13 +72,13 @@ class AppSmokeTest {
         // "Today" is both the screen title and a bottom tab, so it is not a unique
         // anchor; the floating button is.
         awaitToday()
-        compose.onNodeWithText("New task").assertIsDisplayed()
+        compose.onNodeWithTag("new-task").assertIsDisplayed()
 
         compose.activityRule.scenario.recreate()
         awaitToday()
-        compose.onNodeWithText("New task").assertIsDisplayed()
+        compose.onNodeWithTag("new-task").assertIsDisplayed()
 
-        compose.onNodeWithText("New task").performClick()
+        compose.onNodeWithTag("new-task").performClick()
         compose.onNodeWithText("Save").assertIsDisplayed()
     }
 }

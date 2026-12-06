@@ -12,6 +12,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -77,6 +80,11 @@ fun TodayScreen(repo: TodoRepository, outerPadding: PaddingValues, onEdit: (Long
                 onClick = { onEdit(0L) },
                 icon = { Icon(DoodleIcons.Add, null) },
                 text = { Text("New task") },
+                // Material3 clears the semantics inside the button, which leaves
+                // TalkBack with an unlabelled control; name it, and tag it for tests.
+                modifier = Modifier
+                    .testTag("new-task")
+                    .semantics { contentDescription = "New task" },
             )
         },
     ) { padding ->
