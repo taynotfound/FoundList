@@ -9,8 +9,12 @@ plugins {
 
 android {
     namespace = "de.taymaerz.foundlist"
-    // 37 because the current Compose/AndroidX line compiles against Android 17
-    compileSdk = 37
+    // 37.2 because current Compose 1.13 requires the minor API level, not just 37.0
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "de.taymaerz.foundlist"
