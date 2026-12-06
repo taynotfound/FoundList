@@ -11,6 +11,7 @@ class TodoRepository(private val context: Context) {
     val completed = dao.completed()
     val categories = dao.categories()
     val templates = dao.templates()
+    val allSubtasks = dao.allSubtasksFlow()
 
     fun completedSince(since: Long) = dao.completedSince(since)
     fun overdueCount() = dao.overdueCount(System.currentTimeMillis())
@@ -19,6 +20,14 @@ class TodoRepository(private val context: Context) {
 
     suspend fun upsertSubtask(s: Subtask) = dao.upsertSubtask(s)
     suspend fun deleteSubtask(s: Subtask) = dao.deleteSubtask(s)
+    suspend fun stepsOnce(todoId: Long) = dao.subtasksOnce(todoId)
+
+    /** Reorder steps by moving one entry, then renumber positions 0..n. */
+    suspend fun moveStep(steps: List<Subtask>, from: Int, to: Int) {
+        if (from == to || from !in steps.indices || to !in steps.indices) return
+        val reordered = steps.toMutableList().apply { add(to, removeAt(from)) }
+        reordered.forEachIndexed { i, s -> if (s.position != i) dao.upsertSubtask(s.copy(position = i)) }
+    }
     suspend fun upsertTemplate(t: Template) = dao.upsertTemplate(t)
     suspend fun deleteTemplate(t: Template) = dao.deleteTemplate(t)
     suspend fun completedAll() = dao.completedAll()
@@ -96,6 +105,9 @@ class TodoRepository(private val context: Context) {
             // recurring: complete this instance, roll due/reminder forward
             dao.update(todo.copy(done = true, doneAt = System.currentTimeMillis()))
             Reminders.cancel(context, todo.id)
+            // the next round keeps the checklist (unchecked), so a weekly routine
+            // doesn't silently lose its steps on every completion
+            val carriedSteps = dao.subtasksOnce(todo.id)
             val next = todo.copy(
                 id = 0,
                 done = false,
@@ -104,7 +116,10 @@ class TodoRepository(private val context: Context) {
                 reminderAt = todo.reminderAt?.let { roll(it, todo.recurrence) },
                 createdAt = System.currentTimeMillis(),
             )
-            save(next)
+            val nextId = save(next)
+            carriedSteps.forEachIndexed { i, s ->
+                dao.upsertSubtask(Subtask(todoId = nextId, title = s.title, done = false, position = i))
+            }
         } else {
             dao.update(todo.copy(done = done, doneAt = if (done) System.currentTimeMillis() else null))
             if (done) Reminders.cancel(context, todo.id)
@@ -119,8 +134,28 @@ class TodoRepository(private val context: Context) {
         refreshWidget()
     }
 
-    suspend fun clearCompleted() { dao.clearCompleted(); refreshWidget() }
+    /** What "clear completed" removed, so it can be put back. */
+    data class Cleared(val todos: List<Todo>, val steps: List<Subtask>)
 
+    /** Deletes finished tasks, returning them (with their steps) for an undo. */
+    suspend fun clearCompleted(): Cleared {
+        val todos = dao.completedAll()
+        val steps = todos.flatMap { dao.subtasksOnce(it.id) }
+        dao.clearCompleted()
+        refreshWidget()
+        return Cleared(todos, steps)
+    }
+
+    /** Puts a [Cleared] snapshot back. Ids change, the content doesn't. */
+    suspend fun restore(cleared: Cleared) {
+        cleared.todos.forEach { t ->
+            val newId = dao.insert(t.copy(id = 0))
+            cleared.steps.filter { it.todoId == t.id }.forEachIndexed { i, s ->
+                dao.upsertSubtask(s.copy(id = 0, todoId = newId, position = i))
+            }
+        }
+        refreshWidget()
+    }
     /** Root fix for stale widget: every data mutation pokes Glance. */
     private suspend fun refreshWidget() {
         runCatching { de.taymaerz.foundlist.widget.refreshTodoWidget(context) }

@@ -1,11 +1,13 @@
 package de.taymaerz.foundlist.ui.screens
 
 import android.text.format.DateFormat
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,6 +35,8 @@ fun EditScreen(repo: TodoRepository, id: Long, onDone: () -> Unit) {
     // a brand-new task has no id yet, so its steps live here until Save writes both
     val draftSteps = remember { mutableStateListOf<String>() }
     var newSub by remember { mutableStateOf("") }
+    // steps of a saved task; querying todoId 0 for a new task simply stays empty
+    val savedSteps by repo.subtasks(id).collectAsState(initial = emptyList())
 
     LaunchedEffect(id) {
         if (id != 0L) repo.byId(id)?.let { todo = it }
@@ -42,26 +46,34 @@ fun EditScreen(repo: TodoRepository, id: Long, onDone: () -> Unit) {
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
 
+    // Leaving the screen saves too: typing a task and pressing back used to throw
+    // the whole thing away, which for this app is the worst possible outcome.
+    val persist: () -> Unit = {
+        scope.launch {
+            if (todo.title.isNotBlank()) {
+                val savedId = repo.save(todo)
+                draftSteps.forEachIndexed { i, title ->
+                    repo.upsertSubtask(Subtask(todoId = savedId, title = title, position = i))
+                }
+                draftSteps.clear()
+            }
+            onDone()
+        }
+    }
+    BackHandler { persist() }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(if (id == 0L) "New task" else "Edit task") },
                 navigationIcon = {
-                    IconButton(onClick = onDone) { Icon(DoodleIcons.Back, "Back") }
+                    IconButton(onClick = persist) { Icon(DoodleIcons.Back, "Back") }
                 },
             )
         },
         bottomBar = {
             Button(
-                onClick = {
-                    scope.launch {
-                        val savedId = repo.save(todo)
-                        draftSteps.forEachIndexed { i, title ->
-                            repo.upsertSubtask(Subtask(todoId = savedId, title = title, position = i))
-                        }
-                        onDone()
-                    }
-                },
+                onClick = persist,
                 enabled = todo.title.isNotBlank(),
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
             ) { Text("Save") }
@@ -151,7 +163,7 @@ fun EditScreen(repo: TodoRepository, id: Long, onDone: () -> Unit) {
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { showDatePicker = true }, Modifier.weight(1f)) {
-                    Text(todo.dueAt?.let { DateFormat.getDateFormat(androidx.compose.ui.platform.LocalContext.current.let { c -> c }).format(it) } ?: "Due date")
+                    Text(todo.dueAt?.let { DateFormat.getDateFormat(context).format(it) } ?: "Due date")
                 }
                 OutlinedButton(onClick = { showTimePicker = true }, Modifier.weight(1f), enabled = todo.dueAt != null) {
                     Text(todo.reminderAt?.let { DateFormat.format("HH:mm", it).toString() } ?: "Reminder")
@@ -161,22 +173,23 @@ fun EditScreen(repo: TodoRepository, id: Long, onDone: () -> Unit) {
                 TextButton(onClick = { todo = todo.copy(dueAt = null, reminderAt = null) }) { Text("Clear date & reminder") }
             }
 
-            // --- steps: an existing task edits its steps live, a new task keeps a
-            // draft that is written together with the task when Save is pressed ---
+            // --- steps: saved tasks edit live, a new task keeps a draft that is
+            // written together with the task when Save/back is pressed ---
             Text("Steps", style = MaterialTheme.typography.labelLarge)
             if (id != 0L) {
-                val subtasks by repo.subtasks(id).collectAsState(initial = emptyList())
-                subtasks.forEach { s ->
+                savedSteps.forEachIndexed { i, s ->
                     StepRow(
                         title = s.title,
                         done = s.done,
                         onToggle = { c -> scope.launch { repo.upsertSubtask(s.copy(done = c)) } },
                         onRemove = { scope.launch { repo.deleteSubtask(s) } },
+                        onMoveUp = if (i > 0) ({ scope.launch { repo.moveStep(savedSteps, i, i - 1) } }) else null,
+                        onMoveDown = if (i < savedSteps.lastIndex) ({ scope.launch { repo.moveStep(savedSteps, i, i + 1) } }) else null,
                     )
                 }
                 StepInput(value = newSub, label = "Add a small step", onValueChange = { newSub = it }) {
                     scope.launch {
-                        repo.upsertSubtask(Subtask(todoId = id, title = newSub.trim(), position = subtasks.size))
+                        repo.upsertSubtask(Subtask(todoId = id, title = newSub.trim(), position = savedSteps.size))
                         newSub = ""
                     }
                 }
@@ -194,7 +207,7 @@ fun EditScreen(repo: TodoRepository, id: Long, onDone: () -> Unit) {
                 }
                 Text("Focus on this", style = MaterialTheme.typography.labelLarge)
                 if (focusLeft > 0) {
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(DoodleIcons.Timer, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                         Text("%d:%02d left".format(focusLeft / 60, focusLeft % 60), style = MaterialTheme.typography.titleMedium)
                         TextButton(onClick = { focusLeft = 0 }) { Text("Stop") }
@@ -221,14 +234,16 @@ fun EditScreen(repo: TodoRepository, id: Long, onDone: () -> Unit) {
                 }
             }
 
-            // --- templates ---
+            // --- templates (carry their own steps) ---
             val templates by repo.templates.collectAsState(initial = emptyList())
             if (templates.isNotEmpty() && id == 0L) {
                 Text("From template", style = MaterialTheme.typography.labelLarge)
                 templates.forEach { t ->
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = {
                             todo = todo.copy(title = t.title, category = t.category, priority = t.priority, energy = t.energy, recurrence = t.recurrence)
+                            draftSteps.clear()
+                            draftSteps.addAll(decodeSteps(t.steps))
                         }, Modifier.weight(1f)) { Text(t.title, maxLines = 1) }
                         IconButton(onClick = { scope.launch { repo.deleteTemplate(t) } }) {
                             Icon(DoodleIcons.Delete, "Delete template", Modifier.size(16.dp))
@@ -238,7 +253,14 @@ fun EditScreen(repo: TodoRepository, id: Long, onDone: () -> Unit) {
             }
             if (todo.title.isNotBlank()) {
                 TextButton(onClick = { scope.launch {
-                    repo.upsertTemplate(Template(title = todo.title, category = todo.category, priority = todo.priority, energy = todo.energy, recurrence = todo.recurrence))
+                    val stepTitles = if (id == 0L) draftSteps.toList() else savedSteps.map { it.title }
+                    repo.upsertTemplate(
+                        Template(
+                            title = todo.title, category = todo.category, priority = todo.priority,
+                            energy = todo.energy, recurrence = todo.recurrence,
+                            steps = encodeSteps(stepTitles),
+                        )
+                    )
                     android.widget.Toast.makeText(context, "Saved as template", android.widget.Toast.LENGTH_SHORT).show()
                 } }) { Text("Save as template") }
             }
@@ -291,6 +313,8 @@ private fun StepRow(
     done: Boolean?,
     onToggle: ((Boolean) -> Unit)?,
     onRemove: () -> Unit,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (done != null && onToggle != null) {
@@ -303,6 +327,14 @@ private fun StepRow(
             style = MaterialTheme.typography.bodyMedium,
             textDecoration = if (done == true) TextDecoration.LineThrough else null,
         )
+        if (onMoveUp != null || onMoveDown != null) {
+            IconButton(onClick = { onMoveUp?.invoke() }, enabled = onMoveUp != null, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Filled.KeyboardArrowUp, "Move step up", Modifier.size(18.dp))
+            }
+            IconButton(onClick = { onMoveDown?.invoke() }, enabled = onMoveDown != null, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Filled.KeyboardArrowDown, "Move step down", Modifier.size(18.dp))
+            }
+        }
         IconButton(onClick = onRemove) {
             Icon(DoodleIcons.Delete, "Remove step", Modifier.size(18.dp))
         }
@@ -327,4 +359,15 @@ private fun StepInput(
         },
         modifier = Modifier.fillMaxWidth(),
     )
+}
+
+private fun encodeSteps(titles: List<String>): String =
+    if (titles.isEmpty()) "" else org.json.JSONArray(titles).toString()
+
+private fun decodeSteps(json: String): List<String> {
+    if (json.isBlank()) return emptyList()
+    return runCatching {
+        val arr = org.json.JSONArray(json)
+        (0 until arr.length()).map { arr.getString(it) }
+    }.getOrDefault(emptyList())
 }

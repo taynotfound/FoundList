@@ -59,6 +59,12 @@ interface TodoDao {
     @Query("SELECT * FROM subtasks WHERE todoId IN (:todoIds)")
     fun subtasksFor(todoIds: List<Long>): Flow<List<Subtask>>
 
+    @Query("SELECT * FROM subtasks WHERE todoId = :todoId ORDER BY position")
+    suspend fun subtasksOnce(todoId: Long): List<Subtask>
+
+    @Query("SELECT * FROM subtasks")
+    fun allSubtasksFlow(): Flow<List<Subtask>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSubtask(s: Subtask): Long
 

@@ -52,4 +52,6 @@ data class Template(
     val priority: Priority = Priority.MEDIUM,
     val energy: Energy = Energy.ANY,
     val recurrence: Recurrence = Recurrence.NONE,
+    /** JSON array of step titles, empty when the template has no steps. */
+    val steps: String = "",
 )

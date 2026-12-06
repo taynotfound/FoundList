@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [Todo::class, Subtask::class, Template::class], version = 2, exportSchema = false)
+@Database(entities = [Todo::class, Subtask::class, Template::class], version = 3, exportSchema = false)
 abstract class TodoDatabase : RoomDatabase() {
     abstract fun todos(): TodoDao
 
@@ -35,11 +35,18 @@ abstract class TodoDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // templates can now carry their own steps
+                db.execSQL("ALTER TABLE templates ADD COLUMN steps TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun get(context: Context): TodoDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext, TodoDatabase::class.java, "foundlist.db"
-                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
             }
     }
 }

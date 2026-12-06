@@ -33,6 +33,9 @@ private fun startOfToday(): Long = Calendar.getInstance().apply {
 @Composable
 fun TodayScreen(repo: TodoRepository, outerPadding: PaddingValues, onEdit: (Long) -> Unit) {
     val todos by repo.open.collectAsState(initial = emptyList())
+    // steps are searchable too, so "milk" finds the shopping task
+    val allSteps by repo.allSubtasks.collectAsState(initial = emptyList())
+    val stepsByTodo = remember(allSteps) { allSteps.groupBy { it.todoId } }
     val doneToday by repo.completedSince(startOfToday()).collectAsState(initial = 0)
     val overdueCount by repo.overdueCount().collectAsState(initial = 0)
     val totalDone by repo.completedCountFlow().collectAsState(initial = 0)
@@ -44,10 +47,17 @@ fun TodayScreen(repo: TodoRepository, outerPadding: PaddingValues, onEdit: (Long
 
     val now = System.currentTimeMillis()
     val filtered = todos.filter { t ->
-        (query.isBlank() || t.title.contains(query, true) || t.notes.contains(query, true) || t.category.contains(query, true)) &&
+        (query.isBlank() || t.title.contains(query, true) || t.notes.contains(query, true) ||
+            t.category.contains(query, true) ||
+            stepsByTodo[t.id]?.any { it.title.contains(query, true) } == true) &&
             (energyFilter == Energy.ANY || t.energy == energyFilter || t.energy == Energy.ANY)
     }
-    val shown = if (justOne) filtered.take(1) else filtered
+    // "Just one thing" picks the least-effort task first, then the soonest one
+    val shown = if (justOne) {
+        filtered.sortedWith(
+            compareBy({ if (it.energy == Energy.LOW) 0 else 1 }, { it.dueAt ?: Long.MAX_VALUE })
+        ).take(1)
+    } else filtered
     val (overdue, current) = shown.partition { it.dueAt != null && it.dueAt < now }
 
     Scaffold(
@@ -174,9 +184,16 @@ private fun TaskRow(
                 }
                 SwipeToDismissBoxValue.EndToStart -> {
                     scope.launch {
+                        // steps go with the row, so undo has to put them back too
+                        val steps = repo.stepsOnce(todo.id)
                         repo.delete(todo)
                         val res = snackbar.showSnackbar("Deleted \u201C${todo.title}\u201D", actionLabel = "Undo")
-                        if (res == SnackbarResult.ActionPerformed) repo.save(todo.copy(id = 0))
+                        if (res == SnackbarResult.ActionPerformed) {
+                            val newId = repo.save(todo.copy(id = 0))
+                            steps.forEachIndexed { i, s ->
+                                repo.upsertSubtask(s.copy(id = 0, todoId = newId, position = i))
+                            }
+                        }
                     }
                     false
                 }
